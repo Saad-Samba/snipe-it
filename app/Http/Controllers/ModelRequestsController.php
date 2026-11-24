@@ -150,7 +150,9 @@ class ModelRequestsController extends Controller
         }
         $models = $models->orderBy('name')->orderBy('id')->paginate(25)->withQueryString();
         $categories = Category::where('category_type', 'asset')->orderBy('name')->get(['id', 'name']);
-        $companies = Company::orderBy('name')->get(['id', 'name']);
+        $companies = Company::query()
+            ->when($user->hasAccess('models.request.all_companies'), fn ($query) => $query->withoutGlobalScope(CompanyableScope::class))
+            ->orderBy('name')->get(['id', 'name']);
         $disciplines = Discipline::orderBy('name')->get(['id', 'name']);
 
         return view('account/requestable-assets', compact('companies', 'disciplines', 'models', 'categories', 'search', 'categoryId', 'specificationSearchFields', 'technicalFilters'));
