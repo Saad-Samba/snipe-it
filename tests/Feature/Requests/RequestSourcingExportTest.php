@@ -6,9 +6,11 @@ use App\Models\Asset;
 use App\Models\AssetModel;
 use App\Models\CheckoutRequest;
 use App\Models\Company;
+use App\Models\Discipline;
+use App\Models\Project;
 use App\Models\Setting;
+use App\Models\Statuslabel;
 use App\Models\User;
-use Database\Seeders\LearAssignedCandidatesQaSeeder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
@@ -26,8 +28,59 @@ class RequestSourcingExportTest extends TestCase
 
     private function seedRequest()
     {
-        $this->seed(LearAssignedCandidatesQaSeeder::class);
-        return CheckoutRequest::where('requestable_id', AssetModel::where('name', 'VN1630A')->firstOrFail()->id)->firstOrFail();
+        $admin = User::factory()->superuser()->create(['username' => 'admin']);
+        $requester = User::factory()->viewAssets()->create(['username' => 'le-qa-requester']);
+        $coordinator = User::factory()->viewAssets()->create(['username' => 'le-qa-coordinator']);
+        User::factory()->viewAssets()->create(['username' => 'le-qa-outsider']);
+        $site = Company::factory()->create(['name' => 'IEC']);
+        $otherSite = Company::factory()->create();
+        $discipline = Discipline::firstOrCreate(['name' => 'Export validation'], ['created_by' => $admin->id]);
+        $rfq = Project::factory()->create(['name' => 'Request RFQ', 'is_rfq' => true, 'rfq_needed_by_date' => now()->addDays(14)]);
+        $other = Project::factory()->create(['name' => 'Other Project']);
+        $third = Project::factory()->create(['name' => 'Third Project']);
+        $otherRfq = Project::factory()->create(['name' => 'Other RFQ', 'is_rfq' => true, 'rfq_needed_by_date' => now()->addDays(14)]);
+        $anotherRfq = Project::factory()->create(['name' => 'Another RFQ', 'is_rfq' => true, 'rfq_needed_by_date' => now()->addDays(30)]);
+        $model = AssetModel::factory()->create(['name' => 'VN1630A', 'reference_price' => 1200]);
+        $assignedModel = AssetModel::factory()->create(['name' => 'LA-3080', 'reference_price' => 800]);
+        $emptyModel = AssetModel::factory()->create(['name' => 'SM660-AR-11', 'reference_price' => 1900]);
+        $ready = Statuslabel::factory()->rtd()->create();
+        $reserved = Statuslabel::factory()->rtd()->create();
+        $unavailable = Statuslabel::factory()->archived()->create();
+        $settings = Setting::getSettings();
+        $settings->forceFill(['default_currency' => 'EUR', 'full_multiple_companies_support' => 0, 'rfq_reserved_statuslabel_id' => $reserved->id])->save();
+        Setting::$_cache = $settings->fresh();
+        $neededBy = now()->addDays(14)->toDateString();
+        $batch = 'cdd03130-26f8-4ab4-80f9-8da078114621';
+        foreach ([$model, $assignedModel, $emptyModel] as $requestedModel) {
+            $request = CheckoutRequest::factory()->forAssetModel()->create([
+                'user_id' => $requester->id, 'requestable_id' => $requestedModel->id,
+                'project_id' => $rfq->id, 'company_id' => $site->id,
+                'submission_batch_id' => $batch, 'needed_by_date' => $neededBy, 'quantity' => 4,
+            ]);
+            if ($requestedModel->is($model)) {
+                $request->coordinatorTargets()->create(['user_id' => $coordinator->id, 'company_id' => $site->id, 'discipline_id' => $discipline->id]);
+                $mainRequest = $request;
+            }
+        }
+        $base = ['model_id' => $model->id, 'company_id' => $site->id, 'status_id' => $ready->id];
+        Asset::factory()->create($base + ['project_id' => $other->id]);
+        foreach ([$other, $third] as $project) {
+            Asset::factory()->assignedToUser()->create($base + ['project_id' => $project->id, 'expected_checkin' => now()->addDays(7)]);
+        }
+        foreach (range(1, 6) as $index) {
+            Asset::factory()->assignedToUser()->create($base + [
+                'asset_tag' => $index === 1 ? 'LE-QA-OTHER' : 'export-use-'.$index,
+                'project_id' => $index === 2 ? null : $other->id,
+            ]);
+        }
+        foreach ([$rfq, $otherRfq, $anotherRfq, $otherRfq] as $project) {
+            Asset::factory()->create(array_merge($base, ['status_id' => $reserved->id, 'project_id' => $project->id]));
+        }
+        Asset::factory()->count(3)->create(array_merge($base, ['status_id' => $unavailable->id]));
+        foreach ([$site, $otherSite] as $company) {
+            Asset::factory()->assignedToUser()->create(['model_id' => $assignedModel->id, 'status_id' => $ready->id, 'company_id' => $company->id, 'project_id' => $other->id]);
+        }
+        return $mainRequest;
     }
 
     public function test_single_model_export_has_only_the_requested_columns_and_all_groups(): void

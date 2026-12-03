@@ -271,30 +271,6 @@ class AssignedCandidatesTest extends TestCase
             ->assertOk()->assertJsonPath('total', 0)->assertJsonCount(0, 'rows');
     }
 
-    public function test_demo_seeder_runs_in_staging_is_repeatable_and_keeps_assigned_only_request_unrouted(): void
-    {
-        $this->app->instance('env', 'staging');
-        $this->seed(\Database\Seeders\LearAssignedCandidatesQaSeeder::class);
-        $this->seed(\Database\Seeders\LearAssignedCandidatesQaSeeder::class);
-        $coordinator = User::where('username', 'le-qa-coordinator')->firstOrFail();
-        $requests = CheckoutRequest::where('user_id', User::where('username', 'le-qa-requester')->firstOrFail()->id)->get();
-        $this->assertCount(3, $requests);
-        $main = $requests->firstWhere('requestable_id', AssetModel::where('name', 'VN1630A')->firstOrFail()->id);
-        $onlyAssigned = $requests->firstWhere('requestable_id', AssetModel::where('name', 'LA-3080')->firstOrFail()->id);
-        $this->assertSame(6, $main->assignedCandidatesQuery($coordinator)->count());
-        $this->assertSame(1, $main->coordinatorTargets()->count());
-        $this->assertSame(0, $onlyAssigned->coordinatorTargets()->count());
-        $this->assertSame(2, $onlyAssigned->assignedCandidatesQuery(User::where('username', 'admin')->firstOrFail())->count());
-        $this->assertSame(2, Asset::where('model_id', $onlyAssigned->requestable_id)->distinct()->count('project_id'));
-        $this->assertSame(2, AssetModel::where('category_id', AssetModel::findOrFail($main->requestable_id)->category_id)->count());
-        $powerCategory = \App\Models\Category::where('name', 'QA Power supplies')->firstOrFail();
-        $this->assertSame(1, AssetModel::where('category_id', $powerCategory->id)->count());
-        $this->assertSame($powerCategory->id, AssetModel::where('name', 'SM660-AR-11')->firstOrFail()->category_id);
-        $this->assertSame(5, \App\Models\Discipline::whereIn('name', ['HARDWARE', 'SOFTWARE', 'PLATFORM', 'SYSTEM', 'VALIDATION'])->count());
-        $this->assertSame(5, Company::whereIn('name', ['VLS', 'IEC', 'REC', 'SFLD', 'KRC'])->count());
-        $this->assertSame(19, Asset::withTrashed()->where('asset_tag', 'like', 'LE-QA-%')->count());
-    }
-
     public function test_transfer_still_rejects_assigned_candidates(): void
     {
         $settings = Setting::getSettings();
