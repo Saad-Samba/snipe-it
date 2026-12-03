@@ -6,7 +6,9 @@ Use `ReuseWorkflowDemoSeeder` only on an isolated, disposable LEAMS instance. It
 php artisan db:seed --class=ReuseWorkflowDemoSeeder --force
 ```
 
-The seeder prints the shared demo password. Use a future **Needed By** date for each request. Sign in as `demo-REQUESTER`, choose **Requests → Requestable Models**, add the model to the cart, and submit each case separately for **DEMO - BCM** and destination **Rabat**. Then switch to the named RAC account and open **Received Requests**. The RAC usernames and displayed names include their Site and discipline.
+The seeder prints the shared demo password. Sign in as `demo-REQUESTER`, choose **Requests → Requestable Models**, add the model to the cart, and submit each case separately for **DEMO - BCM** and destination **Rabat**. Both `DEMO - BCM` and `DEMO - C1A` are RFQs with a Needed By date 30 days after seeding; the RFQ project supplies the date. Then switch to the named RAC account and open **Received Requests**. The RAC usernames and displayed names include their Site and discipline.
+
+All eight demo models have fictional technical specifications. For a `VN1630A` request under `DEMO - BCM`, `DEMO-RF-VN-004` is due back 14 days after seeding, and `DEMO-RF-VN-005` is reserved for the other RFQ, `DEMO - C1A`. These are separate physical assets and do not represent confirmed availability or a real manufacturer's specifications.
 
 | Case | EPL request | RAC login | Asset and expected exercise |
 | --- | --- | --- | --- |
