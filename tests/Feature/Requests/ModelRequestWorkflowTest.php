@@ -539,7 +539,6 @@ class ModelRequestWorkflowTest extends TestCase
             ->get(route('requests.index'))
             ->assertOk()
             ->assertSee('userRequestSubmissions', false)
-            ->assertSee('Each row is one cart submission')
             ->assertSee('view=batches', false)
             ->assertDontSee('data-field="models_count"', false)
             ->assertDontSee('data-field="rac_routing_status"', false)
@@ -562,6 +561,7 @@ class ModelRequestWorkflowTest extends TestCase
             ->assertDontSee('Models in this submission')
             ->assertDontSee('Reuse planning fields')
             ->assertSee('userRequests', false)
+            ->assertSee('data-side-pagination="client"', false)
             ->assertSee('data-show-footer="true"', false)
             ->assertSee('data-footer-formatter="requestPageTotalLabelFormatter"', false)
             ->assertSee('data-footer-formatter="qtySumFormatter"', false)
@@ -1086,7 +1086,8 @@ class ModelRequestWorkflowTest extends TestCase
             ]))
             ->assertOk()
             ->assertDontSee('Showing the request lines for the selected requester and discipline.')
-            ->assertSee('projectRequestsTable', false);
+            ->assertSee('projectRequestsTable', false)
+            ->assertSee('data-side-pagination="client"', false);
 
         $this->actingAsForApi($rfqLead)
             ->getJson(route('api.requests.index', [

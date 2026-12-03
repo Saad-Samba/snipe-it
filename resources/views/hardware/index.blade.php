@@ -54,6 +54,7 @@
 @section('content')
 
 @php
+    $assignedCandidates = request()->input('request_bucket') === 'assigned_candidates';
     $coordinatorTarget = null;
     if (isset($requestContext) && $requestContext && auth()->check()) {
         $coordinatorTarget = $requestContext->coordinatorTargets->firstWhere('user_id', auth()->id());
@@ -95,7 +96,31 @@
 
           @include('partials.table-filter-context')
 
-          @if ($coordinatorTarget)
+          @if ($requestContext && $requestContext->canViewAssignedCandidates(auth()->user()))
+            <nav aria-label="Request asset review" style="margin-bottom:15px;">
+                <a class="btn btn-default" href="{{ route('hardware.index', ['request_id' => $requestContext->id, 'request_bucket' => 'reusable_now']) }}">Available Now</a>
+                <a class="btn btn-default" title="Assigned assets expected back on or before this request’s Needed By date; RFQ-reserved assets are excluded." href="{{ route('hardware.index', ['request_id' => $requestContext->id, 'request_bucket' => 'due_back']) }}">Due Back</a>
+                <a class="btn btn-default" href="{{ route('hardware.index', ['request_id' => $requestContext->id, 'request_bucket' => 'assigned_candidates']) }}">In Use ({{ $requestContext->assignedCandidatesQuery(auth()->user())->count() }})</a>
+            </nav>
+          @endif
+
+          @if (isset($requestContext) && $requestContext && $requestContext->canViewAssignedCandidates(auth()->user()))
+            <a class="btn btn-default" style="margin-bottom:15px;" href="{{ route('hardware.requests.sourcing-export', $requestContext) }}">
+                <i class="fas fa-file-excel" aria-hidden="true"></i> Export Sourcing Breakdown
+            </a>
+            @if ($requestContext->submission_batch_id && auth()->user()->isSuperUser())
+                <a class="btn btn-default" style="margin-bottom:15px;" href="{{ route('requests.submission-sourcing-export', $requestContext) }}"><i class="fas fa-file-excel" aria-hidden="true"></i> Export Submission Sourcing</a>
+            @endif
+          @endif
+
+          @if ($assignedCandidates)
+            <div class="alert alert-info">
+                <strong>In Use</strong>
+                <p>These matching assets require assessment and release confirmation. Inclusion does not confirm availability or authorize reassignment. Assets expected back by the needed-by date appear under Due Back instead.</p>
+            </div>
+          @endif
+
+          @if ($coordinatorTarget && ! $assignedCandidates)
             <div class="alert alert-info">
                 <strong>Coordinator review</strong>
                 <p style="margin:8px 0 12px;">
@@ -134,10 +159,12 @@
                     }
                 @endphp
 
-                @include('partials.asset-bulk-actions', ['status' => Request::get('status')])
+                @unless ($assignedCandidates)
+                    @include('partials.asset-bulk-actions', ['status' => Request::get('status')])
+                @endunless
                    
               <table
-                data-columns="{{ \App\Presenters\AssetPresenter::dataTableLayout(Request::get('request_bucket') === 'reusable_now') }}"
+                data-columns="{{ \App\Presenters\AssetPresenter::dataTableLayout(Request::get('request_bucket') === 'reusable_now', $assignedCandidates) }}"
                 data-cookie-id-table="{{ $requestTableCookieId ?: (request()->has('status') ? e(request()->input('status')) : '').'assetsListingTable' }}"
                 data-id-table="{{ $requestTableCookieId ?: (request()->has('status') ? e(request()->input('status')) : '').'assetsListingTable' }}"
                 data-side-pagination="server"
@@ -147,16 +174,21 @@
                 data-sort-name="name"
                 data-search-text="{{ Request::filled('request_id') ? '' : session()->get('search') }}"
                 data-show-columns-search="true"
+                @if ($assignedCandidates)
+                data-empty-message="No eligible assigned candidates match the current filters."
+                @else
                 data-toolbar="#assetsBulkEditToolbar"
                 data-bulk-button-id="#bulkAssetEditButton"
                 data-bulk-form-id="#assetsBulkForm"
                 data-buttons="assetButtons"
+                @endif
                 id="{{ $requestTableCookieId ?: (request()->has('status') ? e(request()->input('status')) : '').'assetsListingTable' }}"
                 class="table table-striped snipe-table"
                 data-url="{{ route('api.assets.index',
                     array('status' => e(Request::get('status')),
                     'request_id'=>e(Request::get('request_id')),
                     'request_bucket'=>e(Request::get('request_bucket')),
+                    'other_projects'=>Request::boolean('other_projects') ? 1 : null,
                     'model_id'=>e(Request::get('model_id')),
                     'category_id'=>e(Request::get('category_id')),
                     'reusable_assets'=>e(Request::get('reusable_assets')),

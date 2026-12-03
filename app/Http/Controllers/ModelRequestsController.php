@@ -13,10 +13,10 @@ use App\Exceptions\AssetNotRequestable;
 use App\Models\Actionlog;
 use App\Models\Asset;
 use App\Models\AssetModel;
+use App\Models\Category;
 use App\Models\CheckoutRequest;
 use App\Models\CheckoutRequestCoordinator;
 use App\Models\Company;
-use App\Models\CompanyableScope;
 use App\Models\Discipline;
 use App\Models\Project;
 use App\Models\Setting;
@@ -58,57 +58,102 @@ class ModelRequestsController extends Controller
         ]);
     }
 
-    public function getRequestableIndex(): View
+    public function getRequestableIndex(Request $request): View
     {
         $user = auth()->user();
         if (! $user?->hasAccess('models.request')) {
             throw new AuthorizationException('You are not authorized to request models.');
         }
 
-        $includeAllCompanies = $user->hasAccess('models.request.all_companies');
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'specifications' => ['nullable', 'array', 'max:10'],
+            'specifications.*.field_id' => ['required', 'integer'],
+            'specifications.*.operator' => ['required', \Illuminate\Validation\Rule::in([':', '=', '>=', '<='])],
+            'specifications.*.value' => ['required', 'string', 'max:255'],
+        ]);
+        $search = trim($filters['search'] ?? '');
+        $categoryId = $filters['category_id'] ?? null;
 
-        $models = AssetModel::with([
-            'category.fieldset.fields',
-            'defaultValues',
-        ])
-            ->withCount([
-                'availableAssets as reusable_assets_count' => function ($assetQuery) use ($includeAllCompanies) {
-                    if ($includeAllCompanies) {
-                        $assetQuery->withoutGlobalScope(CompanyableScope::class);
-                    }
-                },
-            ])
-            ->orderBy('name')
-            ->get();
-
-        $specificationFields = $models
-            ->flatMap(fn (AssetModel $model) => $model->fieldset?->fields ?? collect())
+        $technicalFilters = $filters['specifications'] ?? [];
+        // Only fieldset metadata is loaded globally; model rows and defaults remain paginated.
+        $catalogueMetadata = AssetModel::with(['category.fieldset.fields', 'fieldset.fields'])
+            ->get(['id', 'category_id', 'fieldset_id']);
+        $specificationFields = $catalogueMetadata
+            ->flatMap(fn ($model) => $model->fieldset?->fields ?? collect())
             ->filter(fn ($field) => $field->show_in_requestable_list && ! $field->is_unique && ! $field->field_encrypted)
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
-        $specificationFields->each(function ($field) use ($models): void {
-            $field->requestable_categories = $models
-                ->filter(fn (AssetModel $model) => $model->fieldset?->fields->contains('id', $field->id))
-                ->pluck('category.name')
-                ->filter()
-                ->unique()
-                ->values()
-                ->all();
-        });
-        $specificationSearchFields = $specificationFields
-            ->map(fn ($field) => [
-                'name' => $field->name,
-                'numeric' => $field->element !== 'checkbox' && strtolower((string) $field->format) === 'numeric',
-                'multiple' => $field->element === 'checkbox',
-                'values' => collect($field->formatFieldValuesAsArray())->except('')->values(),
-                'categories' => $field->requestable_categories,
-            ])
-            ->values();
+            ->unique('id')->sortBy('name')->values();
+        $specificationSearchFields = $specificationFields->map(fn ($field) => [
+            'id' => (int) $field->id,
+            'name' => $field->name,
+            'numeric' => $field->element !== 'checkbox' && strtolower((string) $field->format) === 'numeric',
+            'multiple' => $field->element === 'checkbox',
+            'values' => collect($field->formatFieldValuesAsArray())->except('')->values(),
+            'categories' => $catalogueMetadata
+                ->filter(fn ($model) => $model->fieldset?->fields->contains('id', $field->id))
+                ->pluck('category_id')->map(fn ($id) => (string) $id)->unique()->values(),
+        ])->values();
+
+        $models = AssetModel::with(['category.fieldset.fields', 'fieldset.fields', 'defaultValues', 'manufacturer'])
+            ->when($search !== '', function ($query) use ($search, $specificationFields) {
+                $query->where(function ($query) use ($search, $specificationFields) {
+                    $query->where('models.name', 'like', '%'.$search.'%')
+                        ->orWhere('models.model_number', 'like', '%'.$search.'%')
+                        ->orWhereHas('manufacturer', fn ($query) => $query->where('name', 'like', '%'.$search.'%'))
+                        ->orWhereHas('defaultValues', function ($query) use ($search, $specificationFields) {
+                            $query->whereIn('custom_fields.id', $specificationFields->pluck('id'))
+                                ->where('models_custom_fields.default_value', 'like', '%'.$search.'%');
+                        });
+                });
+            })
+            ->when($categoryId, fn ($query) => $query->where('category_id', $categoryId));
+        foreach ($technicalFilters as $filter) {
+            $field = $specificationFields->firstWhere('id', (int) $filter['field_id']);
+            if (! $field) {
+                throw ValidationException::withMessages(['specifications' => 'Choose a requestable technical field.']);
+            }
+            $numeric = $field->element !== 'checkbox' && strtolower((string) $field->format) === 'numeric';
+            if (($numeric && (! is_numeric($filter['value']) || ! is_finite((float) $filter['value']))) || (! $numeric && in_array($filter['operator'], ['>=', '<=']))) {
+                throw ValidationException::withMessages(['specifications' => 'Use numeric comparisons only with numeric fields and values.']);
+            }
+            $models->where(function ($query) use ($field) {
+                $inherited = fn ($query) => $query->whereHas('category.fieldset.fields', fn ($query) => $query->where('custom_fields.id', $field->id));
+                if (config('leams.model_fieldset_overrides')) {
+                    $query->whereHas('fieldset.fields', fn ($query) => $query->where('custom_fields.id', $field->id))
+                        ->orWhere(fn ($query) => $inherited($query->whereNull('models.fieldset_id')));
+                } else {
+                    $inherited($query);
+                }
+            })->whereHas('defaultValues', function ($query) use ($field, $filter, $numeric) {
+                $query->where('custom_fields.id', $field->id);
+                if ($numeric) {
+                    $query->whereRaw("TRIM(models_custom_fields.default_value) REGEXP '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'")
+                        ->whereRaw('CAST(models_custom_fields.default_value AS DECIMAL(30, 10)) '.($filter['operator'] === ':' ? '=' : $filter['operator']).' ?', [(float) $filter['value']]);
+                } else {
+                    $value = mb_strtolower($filter['value']);
+                    if ($field->element === 'checkbox') {
+                        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+                        $query->where(function ($query) use ($escaped) {
+                            foreach ([$escaped, $escaped.', %', '%, '.$escaped, '%, '.$escaped.', %'] as $pattern) {
+                                $query->orWhereRaw("LOWER(models_custom_fields.default_value) LIKE ? ESCAPE '!'", [$pattern]);
+                            }
+                        });
+                    } elseif ($filter['operator'] === '=' || collect($field->formatFieldValuesAsArray())->except('')->isNotEmpty()) {
+                        $query->whereRaw('LOWER(models_custom_fields.default_value) = ?', [$value]);
+                    } else {
+                        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+                        $query->whereRaw("LOWER(models_custom_fields.default_value) LIKE ? ESCAPE '!'", ['%'.$escaped.'%']);
+                    }
+                }
+            });
+        }
+        $models = $models->orderBy('name')->orderBy('id')->paginate(25)->withQueryString();
+        $categories = Category::where('category_type', 'asset')->orderBy('name')->get(['id', 'name']);
         $companies = Company::orderBy('name')->get(['id', 'name']);
         $disciplines = Discipline::orderBy('name')->get(['id', 'name']);
 
-        return view('account/requestable-assets', compact('companies', 'disciplines', 'models', 'specificationSearchFields'));
+        return view('account/requestable-assets', compact('companies', 'disciplines', 'models', 'categories', 'search', 'categoryId', 'specificationSearchFields', 'technicalFilters'));
     }
 
     public function estimateRequestItem(Request $request, $itemType, $itemId = null): JsonResponse
@@ -400,7 +445,7 @@ class ModelRequestsController extends Controller
 
     public function previewRequestCart(Request $request): JsonResponse
     {
-        $validated = $request->validate([
+        $request->validate([
             'project_id' => ['nullable', 'integer', 'exists:projects,id,deleted_at,NULL'],
             'needed_by_date' => ['nullable', 'date'],
         ]);
@@ -410,23 +455,9 @@ class ModelRequestsController extends Controller
             throw new AuthorizationException('You are not authorized to request models.');
         }
 
-        $projectId = isset($validated['project_id']) ? (int) $validated['project_id'] : null;
-        $project = $projectId ? Project::findOrFail($projectId) : null;
-        $neededByDate = $project?->is_rfq
-            ? $this->neededByDateForProject($project, $validated['needed_by_date'] ?? null)
-            : ($validated['needed_by_date'] ?? null);
         $cart = $this->getModelRequestCart($request);
         $lines = [];
-        $totals = [
-            'quantity' => 0,
-            'reusable_quantity' => 0,
-            'due_back_before_needed_by_quantity' => 0,
-            'reserved_count' => 0,
-            'reserved_by_other_rfqs_count' => 0,
-            'procurement_shortfall' => 0,
-            'estimated_savings' => 0.0,
-            'amount_to_buy' => 0.0,
-        ];
+        $totals = ['quantity' => 0];
 
         foreach ($cart as $line) {
             $model = AssetModel::findOrFail((int) $line['model_id']);
@@ -434,38 +465,16 @@ class ModelRequestsController extends Controller
             $discipline = Discipline::findOrFail((int) $line['discipline_id']);
             $company = Company::findOrFail((int) $line['company_id']);
 
-            $previewLine = $this->buildModelRequestPreviewLine(
-                $model,
-                $discipline,
-                $company,
-                (int) $line['quantity'],
-                $projectId,
-                $neededByDate
-            );
-
+            $previewLine = $this->buildModelRequestPreviewLine($model, $discipline, $company, (int) $line['quantity']);
             $lines[] = $previewLine;
             $totals['quantity'] += $previewLine['quantity'];
-            $totals['reusable_quantity'] += $previewLine['reusable_quantity'];
-            $totals['due_back_before_needed_by_quantity'] += $previewLine['due_back_before_needed_by_quantity'];
-            $totals['reserved_count'] += $previewLine['reserved_count'];
-            $totals['reserved_by_other_rfqs_count'] += $previewLine['reserved_by_other_rfqs_count'];
-            $totals['procurement_shortfall'] += $previewLine['procurement_shortfall'];
-            $totals['estimated_savings'] += $previewLine['estimated_savings'];
-            $totals['amount_to_buy'] += $previewLine['amount_to_buy'];
         }
-
-        $totals['estimated_savings'] = round($totals['estimated_savings'], 2);
-        $totals['amount_to_buy'] = round($totals['amount_to_buy'], 2);
 
         return response()->json([
             'status' => 'success',
             'cart_count' => count($cart),
             'lines' => $lines,
             'totals' => $totals,
-            'totals_formatted' => [
-                'estimated_savings' => \App\Helpers\Helper::formatCurrencyOutput($totals['estimated_savings']),
-                'amount_to_buy' => \App\Helpers\Helper::formatCurrencyOutput($totals['amount_to_buy']),
-            ],
         ]);
     }
 
@@ -824,6 +833,8 @@ class ModelRequestsController extends Controller
             $firstRequest = $submissionRequests->first();
             $filteredSubmission = [
                 'reference' => '#'.$firstRequest->id,
+                'sourcing_export_url' => $submissionRequests->every(fn ($line) => $line->canViewAssignedCandidates(auth()->user()))
+                    ? route('requests.submission-sourcing-export', $firstRequest) : null,
                 'project' => $firstRequest->project?->name,
                 'needed_by_date' => optional($firstRequest->needed_by_date)->format('Y-m-d'),
             ];
@@ -1144,32 +1155,8 @@ class ModelRequestsController extends Controller
         ]);
     }
 
-    private function buildModelRequestPreviewLine(AssetModel $model, Discipline $discipline, Company $company, int $quantity, ?int $projectId, ?string $neededByDate): array
+    private function buildModelRequestPreviewLine(AssetModel $model, Discipline $discipline, Company $company, int $quantity): array
     {
-        $estimate = $neededByDate
-            ? $this->estimateAssetModelRequest($model, $quantity, $neededByDate)
-            : [
-                'reusable_quantity' => 0,
-                'due_back_before_needed_by_quantity' => 0,
-                'procurement_shortfall' => 0,
-                'estimated_savings' => 0,
-                'reference_price_snapshot' => $model->reference_price !== null ? (float) $model->reference_price : null,
-            ];
-
-        $requestContext = new CheckoutRequest([
-            'project_id' => $projectId,
-            'requested_discipline_id' => $discipline->id,
-            'quantity' => $quantity,
-            'procurement_shortfall' => $estimate['procurement_shortfall'] ?? 0,
-            'reference_price_snapshot' => $estimate['reference_price_snapshot'] ?? null,
-        ]);
-        $requestContext->requestable_id = $model->id;
-        $requestContext->requestable_type = AssetModel::class;
-
-        $reservedCount = $projectId ? $requestContext->reservedAssetsCount() : 0;
-        $reservedByOtherProjectsCount = $projectId ? $requestContext->reservedByOtherRfqsCount() : 0;
-        $amountToBuy = round(((float) ($estimate['procurement_shortfall'] ?? 0)) * ((float) ($estimate['reference_price_snapshot'] ?? 0)), 2);
-
         return [
             'model_id' => (int) $model->id,
             'model_name' => $model->name,
@@ -1178,15 +1165,6 @@ class ModelRequestsController extends Controller
             'company_id' => (int) $company->id,
             'company_name' => $company->name,
             'quantity' => $quantity,
-            'reusable_quantity' => (int) ($estimate['reusable_quantity'] ?? 0),
-            'due_back_before_needed_by_quantity' => (int) ($estimate['due_back_before_needed_by_quantity'] ?? 0),
-            'reserved_count' => $reservedCount,
-            'reserved_by_other_rfqs_count' => $reservedByOtherProjectsCount,
-            'procurement_shortfall' => (int) ($estimate['procurement_shortfall'] ?? 0),
-            'estimated_savings' => round((float) ($estimate['estimated_savings'] ?? 0), 2),
-            'estimated_savings_formatted' => \App\Helpers\Helper::formatCurrencyOutput((float) ($estimate['estimated_savings'] ?? 0)),
-            'amount_to_buy' => $amountToBuy,
-            'amount_to_buy_formatted' => \App\Helpers\Helper::formatCurrencyOutput($amountToBuy),
         ];
     }
 
