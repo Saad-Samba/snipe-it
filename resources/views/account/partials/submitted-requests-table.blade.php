@@ -36,7 +36,7 @@
         @if ($showRequester ?? false)
             <th data-field="requested_by" data-sortable="true">Requester</th>
         @endif
-        <th data-field="needed_by_date" data-sortable="true" data-formatter="dateDisplayFormatter">Needed By</th>
+        <th data-field="needed_by_date" data-sortable="true" data-sorter="dateObjectSorter" data-formatter="dateDisplayFormatter">Needed By</th>
         <th data-field="reusable_quantity" data-sortable="true" data-formatter="requestReusableNowFormatter" data-request-tooltip="Aggregate unassigned deployable assets available across all Sites. Asset details remain role-scoped."@if (!empty($showFooter)) data-footer-formatter="qtySumFormatter"@endif>Available Now</th>
         <th data-field="due_back_before_needed_by_quantity" data-sortable="true" data-formatter="requestDueBackFormatter" data-request-tooltip="Aggregate assigned assets across all Sites expected back by the needed-by date. RFQ-reserved assets are excluded."@if (!empty($showFooter)) data-footer-formatter="qtySumFormatter"@endif>Due Back</th>
         <th data-field="assigned_candidates_count" data-sortable="false" data-formatter="requestAssignedCandidatesFormatter" data-request-tooltip="Matching assets currently assigned, including assets with missing project links. Release confirmation is required; excludes assets due back by the needed date. Counts and details follow your asset permissions.">In Use</th>
