@@ -32,9 +32,9 @@ class RequestSourcingExportController extends Controller
     private function modelRows(Request $request, CheckoutRequest $checkoutRequest, AssetModel $model): array
     {
         $reservedStatus = Setting::rfqReservedStatusId();
-        $available = $model->availableAssets()->pluck('assets.id')->flip();
+        $available = $model->availableAssets()->visibleTo($request->user())->pluck('assets.id')->flip();
         $dueBack = $checkoutRequest->needed_by_date
-            ? $model->dueBackAssetsByDate($checkoutRequest->needed_by_date->toDateString())->pluck('assets.id')->flip()
+            ? $model->dueBackAssetsByDate($checkoutRequest->needed_by_date->toDateString())->visibleTo($request->user())->pluck('assets.id')->flip()
             : collect();
         $inUse = $checkoutRequest->assignedCandidatesQuery($request->user())->pluck('assets.id')->flip();
         $rows = [];

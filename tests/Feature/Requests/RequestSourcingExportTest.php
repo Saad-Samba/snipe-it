@@ -192,6 +192,31 @@ class RequestSourcingExportTest extends TestCase
         $book->disconnectWorksheets();
     }
 
+    public function test_family_manager_export_classifies_visible_cross_site_assets(): void
+    {
+        $request = $this->seedRequest();
+        $manager = User::where('username', 'le-qa-coordinator')->firstOrFail();
+        $model = AssetModel::findOrFail($request->requestable_id);
+        $model->category->update(['manager_id' => $manager->id]);
+        $manager->update(['company_id' => Company::where('name', 'IEC')->firstOrFail()->id]);
+        $otherSite = Company::factory()->create();
+        $project = Project::factory()->create(['name' => 'Cross-site export case']);
+        $ready = Statuslabel::factory()->rtd()->create();
+        Asset::factory()->create(['model_id' => $model->id, 'company_id' => $otherSite->id, 'project_id' => $project->id, 'status_id' => $ready->id]);
+        Asset::factory()->assignedToUser()->create(['model_id' => $model->id, 'company_id' => $otherSite->id, 'project_id' => $project->id, 'status_id' => $ready->id, 'expected_checkin' => now()->addDays(7)]);
+        $settings = Setting::getSettings();
+        $settings->full_multiple_companies_support = 1;
+        $settings->save();
+        Setting::$_cache = $settings->fresh();
+
+        $book = $this->workbook($this->actingAs($manager->fresh())->get(route('hardware.requests.sourcing-export', $request)));
+        $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1))->where(1, $project->name);
+        $this->assertSame(1, $rows->where(0, 'Available Now')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'Due Back')->sum(4));
+        $this->assertSame(0, $rows->where(0, 'Unavailable')->sum(4));
+        $book->disconnectWorksheets();
+    }
+
     public function test_zero_inventory_export_contains_only_headers(): void
     {
         $this->seedRequest();
