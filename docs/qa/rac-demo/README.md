@@ -6,7 +6,7 @@ Use `ReuseWorkflowDemoSeeder` only on an isolated, disposable LEAMS instance. It
 php artisan db:seed --class=ReuseWorkflowDemoSeeder --force
 ```
 
-The seeder prints the shared demo password. Use a future **Needed By** date for each request. Sign in as `demo-EPL`, choose **Requests → Requestable Models**, add the model to the cart, and submit each case separately for **DEMO - BCM** and destination **Rabat**. Then switch to the named RAC account and open **Received Requests**. The RAC usernames and displayed names include their Site and discipline.
+The seeder prints the shared demo password. Use a future **Needed By** date for each request. Sign in as `demo-REQUESTER`, choose **Requests → Requestable Models**, add the model to the cart, and submit each case separately for **DEMO - BCM** and destination **Rabat**. Then switch to the named RAC account and open **Received Requests**. The RAC usernames and displayed names include their Site and discipline.
 
 | Case | EPL request | RAC login | Asset and expected exercise |
 | --- | --- | --- | --- |

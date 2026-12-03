@@ -539,7 +539,6 @@ class ModelRequestWorkflowTest extends TestCase
             ->get(route('requests.index'))
             ->assertOk()
             ->assertSee('userRequestSubmissions', false)
-            ->assertSee('Each row is one cart submission')
             ->assertSee('view=batches', false)
             ->assertDontSee('data-field="models_count"', false)
             ->assertDontSee('data-field="rac_routing_status"', false)

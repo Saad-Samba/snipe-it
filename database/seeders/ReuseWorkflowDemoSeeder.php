@@ -60,6 +60,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $categories = $this->seedCategories($users, $fieldsets, $admin);
         $manufacturers = $this->seedManufacturers();
         $models = $this->seedModels($categories, $manufacturers, $admin);
+        $this->seedDemoSpecifications($models);
 
         $this->seedProjects($users['epl']);
         $this->seedRacAssignments($users, $companies, $disciplines, $admin);
@@ -94,15 +95,16 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $users = [
             'admin' => $admin,
             'epl' => $this->upsertUser(
-                'demo-EPL',
+                'demo-REQUESTER',
                 'Demo',
-                'EPL',
+                'Requester',
                 'demo-epl@example.com',
                 [
                     'models.request' => '1',
                     'models.request.all_companies' => '1',
                 ],
                 $admin->id,
+                'demo-EPL',
                 'demo-EPM'
             ),
             'afm_network' => $this->upsertUser(
@@ -191,11 +193,15 @@ class ReuseWorkflowDemoSeeder extends Seeder
         string $email,
         array $permissions,
         ?int $createdBy,
-        ?string $legacyUsername = null
+        ?string $legacyUsername = null,
+        ?string $olderLegacyUsername = null
     ): User {
         $user = User::withoutGlobalScopes()->where('username', $username)->first()
             ?? ($legacyUsername
                 ? User::withoutGlobalScopes()->where('username', $legacyUsername)->first()
+                : null)
+            ?? ($olderLegacyUsername
+                ? User::withoutGlobalScopes()->where('username', $olderLegacyUsername)->first()
                 : null)
             ?? new User();
 
@@ -475,6 +481,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                     'element' => 'text',
                     'format' => '',
                     'help_text' => 'Governed technical attribute for the reuse workflow demo.',
+                    'show_in_requestable_list' => in_array($name, ['Industrial Protocol', 'Device Type', 'Communication Protocol'], true),
                     'created_by' => $admin->id,
                 ]
             );
@@ -512,6 +519,26 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
         ];
+    }
+
+    private function seedDemoSpecifications(array $models): void
+    {
+        // Synthetic demonstration values, not manufacturer specifications.
+        foreach ([
+            'network_interface' => ['Industrial Protocol' => 'Demo CAN / LIN'],
+            'debug_probe' => ['Device Type' => 'Demo debug probe', 'Communication Protocol' => 'Demo JTAG'],
+        ] as $modelKey => $values) {
+            $fields = $models[$modelKey]->fieldset?->fields ?? collect();
+            foreach ($values as $name => $value) {
+                $field = $fields->firstWhere('name', $name);
+                if (! $field) {
+                    throw new \RuntimeException('Missing demo specification field: '.$name);
+                }
+                $models[$modelKey]->defaultValues()->syncWithoutDetaching([
+                    $field->id => ['default_value' => $value],
+                ]);
+            }
+        }
     }
 
     private function upsertCategory(
@@ -815,7 +842,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->command?->newLine();
         $this->command?->line('Shared password: '.self::PASSWORD);
         $this->command?->line('Seeded assets: '.count(self::ASSET_TAGS).' (search Hardware for DEMO-RF-)');
-        $this->command?->line('EPL: demo-EPL');
+        $this->command?->line('Model requester: demo-REQUESTER');
         $this->command?->line('AFM (Communication): demo-AFM-COMMUNICATION');
         $this->command?->line('AFM (Lab/Power): demo-AFM-LAB');
         $this->command?->line('Valls RAC / SOFTWARE: demo-RAC-VALLS-SOFTWARE');
@@ -823,7 +850,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->command?->line('Rabat RAC / HARDWARE: demo-RAC-RABAT-HARDWARE');
         $this->command?->line('Rabat RAC / SYSTEMS: demo-RAC-RABAT-SYSTEMS');
         $this->command?->line('Rabat RAC / SOFTWARE (intentional gap; no assignment initially): demo-RAC-RABAT-SOFTWARE');
-        $this->command?->line('Requestor: demo-REQUESTOR');
+        $this->command?->line('Basic requestor: demo-REQUESTOR');
         $this->command?->line('GSA / Administrator: demo-GSA');
         $this->command?->newLine();
         $this->command?->line('No checkout requests are pre-created; submit the workflow live to trigger notifications.');
@@ -831,7 +858,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->command?->line('Companies: Rabat, Valls, Pune');
         $this->command?->line('FMCS and FMCS location scoping: enabled');
         $this->command?->line('Destination: Rabat');
-        $this->command?->line('For each case, sign in as demo-EPL and submit a separate request for DEMO - BCM / Rabat with a future Needed By date.');
+        $this->command?->line('For each case, sign in as demo-REQUESTER and submit a separate request for DEMO - BCM / Rabat with a future Needed By date.');
         $this->command?->line('Allocation: VN1630A, quantity 1 / HARDWARE; demo-RAC-RABAT-HARDWARE allocates DEMO-RF-VN-001.');
         $this->command?->line('Transfer: J-Link PRO, quantity 1 / SOFTWARE; demo-RAC-VALLS-SOFTWARE starts transfer of DEMO-RF-JLINK-001.');
         $this->command?->line('Unavailable after verification: E36313A, quantity 1 / SYSTEMS; demo-RAC-RABAT-SYSTEMS checks DEMO-RF-PSU-001, marks it Out for Repair, then records no more stock.');

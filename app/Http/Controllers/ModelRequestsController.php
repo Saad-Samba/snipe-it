@@ -17,6 +17,7 @@ use App\Models\Category;
 use App\Models\CheckoutRequest;
 use App\Models\CheckoutRequestCoordinator;
 use App\Models\Company;
+use App\Models\CompanyableScope;
 use App\Models\Discipline;
 use App\Models\Project;
 use App\Models\Setting;
