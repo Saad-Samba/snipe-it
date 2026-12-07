@@ -31,6 +31,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         'DEMO-RF-VN-002',
         'DEMO-RF-VN-003',
         'DEMO-RF-VN-004',
+        'DEMO-RF-VN-005',
         'DEMO-RF-PCAN-001',
         'DEMO-RF-SCOPE-001',
         'DEMO-RF-SCOPE-002',
@@ -60,8 +61,9 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $categories = $this->seedCategories($users, $fieldsets, $admin);
         $manufacturers = $this->seedManufacturers();
         $models = $this->seedModels($categories, $manufacturers, $admin);
+        $this->seedDemoSpecifications($models);
 
-        $this->seedProjects($users['epl']);
+        $projects = $this->seedProjects($users['epl']);
         $this->seedRacAssignments($users, $companies, $disciplines, $admin);
         $this->seedAssets(
             $users,
@@ -70,6 +72,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
             $disciplines,
             $statuses,
             $models,
+            $projects,
             $admin
         );
         $this->removeLegacyPreparedWorkflowSubmission();
@@ -91,18 +94,19 @@ class ReuseWorkflowDemoSeeder extends Seeder
             legacyUsername: 'demo-reuse-admin'
         );
 
-        return [
+        $users = [
             'admin' => $admin,
             'epl' => $this->upsertUser(
-                'demo-EPL',
+                'demo-REQUESTER',
                 'Demo',
-                'EPL',
+                'Requester',
                 'demo-epl@example.com',
                 [
                     'models.request' => '1',
                     'models.request.all_companies' => '1',
                 ],
                 $admin->id,
+                'demo-EPL',
                 'demo-EPM'
             ),
             'afm_network' => $this->upsertUser(
@@ -123,23 +127,47 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin->id,
                 'demo-reuse-afm-lab'
             ),
-            'rac_valls' => $this->upsertUser(
-                'demo-RAC-VALLS',
+            'rac_valls_software' => $this->upsertUser(
+                'demo-RAC-VALLS-SOFTWARE',
                 'Demo',
-                'RAC Valls',
-                'demo-rac-valls@example.com',
+                'RAC Valls SOFTWARE',
+                'demo-rac-valls-software@example.com',
                 $this->racPermissions(),
                 $admin->id,
-                'demo-RAC-CASABLANCA'
+                'demo-RAC-VALLS'
             ),
-            'rac_rabat' => $this->upsertUser(
-                'demo-RAC-RABAT',
+            'rac_valls_hardware' => $this->upsertUser(
+                'demo-RAC-VALLS-HARDWARE',
                 'Demo',
-                'RAC Rabat',
-                'demo-rac-rabat@example.com',
+                'RAC Valls HARDWARE',
+                'demo-rac-valls-hardware@example.com',
+                $this->racPermissions(),
+                $admin->id
+            ),
+            'rac_rabat_hardware' => $this->upsertUser(
+                'demo-RAC-RABAT-HARDWARE',
+                'Demo',
+                'RAC Rabat HARDWARE',
+                'demo-rac-rabat-hardware@example.com',
                 $this->racPermissions(),
                 $admin->id,
-                'demo-reuse-rac-rabat'
+                'demo-RAC-RABAT'
+            ),
+            'rac_rabat_systems' => $this->upsertUser(
+                'demo-RAC-RABAT-SYSTEMS',
+                'Demo',
+                'RAC Rabat SYSTEMS',
+                'demo-rac-rabat-systems@example.com',
+                $this->racPermissions(),
+                $admin->id
+            ),
+            'rac_rabat_software' => $this->upsertUser(
+                'demo-RAC-RABAT-SOFTWARE',
+                'Demo',
+                'RAC Rabat SOFTWARE',
+                'demo-rac-rabat-software@example.com',
+                $this->racPermissions(),
+                $admin->id
             ),
             'engineer' => $this->upsertUser(
                 'demo-REQUESTOR',
@@ -151,6 +179,13 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 'demo-reuse-engineer'
             ),
         ];
+
+        // Reused demo accounts may retain group grants beyond the RAC role.
+        foreach (['rac_valls_software', 'rac_valls_hardware', 'rac_rabat_hardware', 'rac_rabat_systems', 'rac_rabat_software'] as $racKey) {
+            $users[$racKey]->groups()->sync([]);
+        }
+
+        return $users;
     }
 
     private function upsertUser(
@@ -160,11 +195,15 @@ class ReuseWorkflowDemoSeeder extends Seeder
         string $email,
         array $permissions,
         ?int $createdBy,
-        ?string $legacyUsername = null
+        ?string $legacyUsername = null,
+        ?string $olderLegacyUsername = null
     ): User {
         $user = User::withoutGlobalScopes()->where('username', $username)->first()
             ?? ($legacyUsername
                 ? User::withoutGlobalScopes()->where('username', $legacyUsername)->first()
+                : null)
+            ?? ($olderLegacyUsername
+                ? User::withoutGlobalScopes()->where('username', $olderLegacyUsername)->first()
                 : null)
             ?? new User();
 
@@ -198,18 +237,12 @@ class ReuseWorkflowDemoSeeder extends Seeder
     private function racPermissions(): array
     {
         return [
-            'reports.view' => '1',
             'assets.view' => '1',
             'assets.edit' => '1',
             'assets.checkin' => '1',
             'assets.checkout' => '1',
             'assets.audit' => '1',
-            'users.view' => '1',
             'models.view' => '1',
-            'categories.view' => '1',
-            'departments.view' => '1',
-            'statuslabels.view' => '1',
-            'customfields.view' => '1',
             'locations.view' => '1',
         ];
     }
@@ -387,8 +420,11 @@ class ReuseWorkflowDemoSeeder extends Seeder
     {
         $scopes = [
             'epl' => ['rabat', 'rabat'],
-            'rac_valls' => ['valls', 'valls'],
-            'rac_rabat' => ['rabat', 'rabat'],
+            'rac_valls_software' => ['valls', 'valls'],
+            'rac_valls_hardware' => ['valls', 'valls'],
+            'rac_rabat_hardware' => ['rabat', 'rabat'],
+            'rac_rabat_systems' => ['rabat', 'rabat'],
+            'rac_rabat_software' => ['rabat', 'rabat'],
             'engineer' => ['rabat', 'rabat'],
         ];
 
@@ -410,6 +446,11 @@ class ReuseWorkflowDemoSeeder extends Seeder
             ['name' => 'Automation and Control Equipment'],
             ['created_by' => $admin->id]
         );
+        $measurement = CustomFieldset::updateOrCreate(
+            ['name' => 'Demo Measurement Equipment'],
+            ['created_by' => $admin->id]
+        );
+        $measurement->fields()->sync($this->fieldPivotIds(['Device Type', 'Measurement Range'], $admin));
 
         $network->fields()->sync($this->fieldPivotIds([
             'Network Speed',
@@ -434,7 +475,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'Program Backup Location',
         ], $admin));
 
-        return compact('network', 'automation');
+        return compact('network', 'automation', 'measurement');
     }
 
     private function fieldPivotIds(array $names, User $admin): array
@@ -447,6 +488,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                     'element' => 'text',
                     'format' => '',
                     'help_text' => 'Governed technical attribute for the reuse workflow demo.',
+                    'show_in_requestable_list' => in_array($name, ['Industrial Protocol', 'Device Type', 'Communication Protocol', 'Measurement Range'], true),
                     'created_by' => $admin->id,
                 ]
             );
@@ -468,7 +510,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'lab' => $this->upsertCategory(
                 'Test and Measurement Equipment',
                 $users['afm_lab'],
-                null,
+                $fieldsets['measurement'],
                 $admin
             ),
             'embedded' => $this->upsertCategory(
@@ -484,6 +526,32 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
         ];
+    }
+
+    private function seedDemoSpecifications(array $models): void
+    {
+        // Synthetic demonstration values, not manufacturer specifications.
+        foreach ([
+            'network_interface' => ['Industrial Protocol' => 'Demo CAN / LIN'],
+            'pcan_interface' => ['Industrial Protocol' => 'Demo CAN-FD'],
+            'oscilloscope' => ['Device Type' => 'Demo oscilloscope', 'Measurement Range' => 'Demo 200 MHz'],
+            'keysight_scope' => ['Device Type' => 'Demo oscilloscope', 'Measurement Range' => 'Demo 100 MHz'],
+            'debug_probe' => ['Device Type' => 'Demo debug probe', 'Communication Protocol' => 'Demo JTAG'],
+            'trace32_probe' => ['Device Type' => 'Demo trace probe', 'Communication Protocol' => 'Demo JTAG'],
+            'power_supply' => ['Device Type' => 'Demo power supply', 'Communication Protocol' => 'Demo LAN'],
+            'ea_power_supply' => ['Device Type' => 'Demo power supply', 'Communication Protocol' => 'Demo USB'],
+        ] as $modelKey => $values) {
+            $fields = $models[$modelKey]->fieldset?->fields ?? collect();
+            foreach ($values as $name => $value) {
+                $field = $fields->firstWhere('name', $name);
+                if (! $field) {
+                    throw new \RuntimeException('Missing demo specification field: '.$name);
+                }
+                $models[$modelKey]->defaultValues()->syncWithoutDetaching([
+                    $field->id => ['default_value' => $value],
+                ]);
+            }
+        }
     }
 
     private function upsertCategory(
@@ -523,7 +591,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
     {
         return [
             'network_interface' => $this->upsertModel(
-                'Vector VN1630A CAN/LIN Interface',
+                'VN1630A',
                 'VN1630A',
                 1850.00,
                 $categories['network'],
@@ -531,7 +599,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
             'pcan_interface' => $this->upsertModel(
-                'PEAK PCAN-USB FD Interface',
+                'PCAN-USB FD',
                 'IPEH-004022',
                 490.00,
                 $categories['network'],
@@ -539,7 +607,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
             'oscilloscope' => $this->upsertModel(
-                'Tektronix MDO3024 Oscilloscope',
+                'MDO3024',
                 'MDO3024',
                 6900.00,
                 $categories['lab'],
@@ -547,7 +615,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
             'keysight_scope' => $this->upsertModel(
-                'Keysight DSOX1204G Oscilloscope',
+                'DSOX1204G',
                 'DSOX1204G',
                 2400.00,
                 $categories['lab'],
@@ -555,7 +623,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
             'debug_probe' => $this->upsertModel(
-                'SEGGER J-Link PRO Debug Probe',
+                'J-Link PRO',
                 'J-LINK-PRO',
                 1250.00,
                 $categories['embedded'],
@@ -563,7 +631,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
             'trace32_probe' => $this->upsertModel(
-                'Lauterbach TRACE32 Debug Probe',
+                'TRACE32',
                 'LA-3500',
                 4200.00,
                 $categories['embedded'],
@@ -571,7 +639,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
             'power_supply' => $this->upsertModel(
-                'Keysight E36313A DC Power Supply',
+                'E36313A',
                 'E36313A',
                 3100.00,
                 $categories['power'],
@@ -579,7 +647,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $admin
             ),
             'ea_power_supply' => $this->upsertModel(
-                'EA-PS 9080-60 DC Power Supply',
+                'PS 9080-60',
                 'EA-PS-9080-60',
                 3600.00,
                 $categories['power'],
@@ -597,20 +665,26 @@ class ReuseWorkflowDemoSeeder extends Seeder
         Manufacturer $manufacturer,
         User $admin
     ): AssetModel {
-        return AssetModel::withoutGlobalScopes()->updateOrCreate(
-            ['name' => $name],
-            [
-                'model_number' => $modelNumber,
-                'category_id' => $category->id,
-                'manufacturer_id' => $manufacturer->id,
-                'reference_price' => $referencePrice,
-                'require_serial' => 1,
-                'obsolete' => 0,
-                'fieldset_id' => null,
-                'created_by' => $admin->id,
-                'notes' => 'Model prepared for the LEAR Electronics reuse-first demo.',
-            ]
-        );
+        $model = AssetModel::withoutGlobalScopes()->where('name', $name)->first()
+            ?? AssetModel::withoutGlobalScopes()->where('model_number', $modelNumber)->first()
+            ?? new AssetModel();
+
+        $model->forceFill([
+            'name' => $name,
+            'model_number' => $modelNumber,
+            'category_id' => $category->id,
+            'manufacturer_id' => $manufacturer->id,
+            'reference_price' => $referencePrice,
+            'require_serial' => 1,
+            'obsolete' => 0,
+            'fieldset_id' => null,
+            'created_by' => $admin->id,
+            'notes' => 'Model prepared for the LEAR Electronics reuse-first demo.',
+        ]);
+
+        $model->save();
+
+        return $model;
     }
 
     private function seedProjects(User $epl): array
@@ -635,6 +709,8 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'name' => $name,
             'notes' => $notes,
             'created_by' => $creator->id,
+            'is_rfq' => true,
+            'rfq_needed_by_date' => now()->addDays(30)->toDateString(),
         ])->save();
 
         return $project;
@@ -643,10 +719,10 @@ class ReuseWorkflowDemoSeeder extends Seeder
     private function seedRacAssignments(array $users, array $companies, array $disciplines, User $admin): void
     {
         $assignments = [
-            [$users['rac_valls'], $companies['valls'], $disciplines['validation']],
-            [$users['rac_valls'], $companies['valls'], $disciplines['embedded']],
-            [$users['rac_rabat'], $companies['rabat'], $disciplines['validation']],
-            [$users['rac_rabat'], $companies['rabat'], $disciplines['power']],
+            [$users['rac_valls_hardware'], $companies['valls'], $disciplines['validation']],
+            [$users['rac_valls_software'], $companies['valls'], $disciplines['embedded']],
+            [$users['rac_rabat_hardware'], $companies['rabat'], $disciplines['validation']],
+            [$users['rac_rabat_systems'], $companies['rabat'], $disciplines['power']],
         ];
 
         foreach ($assignments as [$coordinator, $company, $discipline]) {
@@ -657,7 +733,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         }
 
         // Intentionally do not assign Rabat / SOFTWARE. The demo
-        // administrator can add demo-RAC-RABAT and reconcile the request.
+        // administrator can add demo-RAC-RABAT-SOFTWARE and reconcile the request.
         RegionalAssetCoordinatorAssignment::withoutGlobalScopes()
             ->where('company_id', $companies['rabat']->id)
             ->where('discipline_id', $disciplines['embedded']->id)
@@ -671,21 +747,23 @@ class ReuseWorkflowDemoSeeder extends Seeder
         array $disciplines,
         array $statuses,
         array $models,
+        array $projects,
         User $admin
     ): void {
-        $this->upsertAsset('DEMO-RF-VN-001', 'VN1630A - Rabat Hardware', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin);
+        $this->upsertAsset('DEMO-RF-VN-001', 'VN1630A - Local allocation candidate', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin);
         $this->upsertAsset('DEMO-RF-VN-002', 'VN1630A - Rabat Systems', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
         $this->upsertAsset('DEMO-RF-VN-003', 'VN1630A - Rabat Uncovered Software Scope', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['embedded'], $admin);
-        $this->upsertAsset('DEMO-RF-VN-004', 'VN1630A - Due Back Before Need', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], '2026-09-15');
+        $this->upsertAsset('DEMO-RF-VN-004', 'VN1630A - Due Back Before Need', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(14)->toDateString());
+        $this->upsertAsset('DEMO-RF-VN-005', 'VN1630A - Reserved for Other RFQ', $models['network_interface'], $statuses['reserved'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(21)->toDateString(), $projects['secondary']);
         $this->upsertAsset('DEMO-RF-PCAN-001', 'PCAN-USB FD - Valls Hardware', $models['pcan_interface'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['validation'], $admin);
 
         $this->upsertAsset('DEMO-RF-SCOPE-001', 'MDO3024 - Rabat Systems', $models['oscilloscope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
         $this->upsertAsset('DEMO-RF-SCOPE-002', 'MDO3024 - Archived Control', $models['oscilloscope'], $statuses['archived'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
         $this->upsertAsset('DEMO-RF-KEYSCOPE-001', 'DSOX1204G - Rabat Systems', $models['keysight_scope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
 
-        $this->upsertAsset('DEMO-RF-JLINK-001', 'J-Link PRO - Available', $models['debug_probe'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['embedded'], $admin);
+        $this->upsertAsset('DEMO-RF-JLINK-001', 'J-Link PRO - Cross-site transfer candidate', $models['debug_probe'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['embedded'], $admin);
         $this->upsertAsset('DEMO-RF-TRACE32-001', 'TRACE32 - Valls Software', $models['trace32_probe'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['embedded'], $admin);
-        $this->upsertAsset('DEMO-RF-PSU-001', 'E36313A - Available', $models['power_supply'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
+        $this->upsertAsset('DEMO-RF-PSU-001', 'E36313A - Verify before release', $models['power_supply'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
         $this->upsertAsset('DEMO-RF-PSU-002', 'E36313A - Out for Repair Control', $models['power_supply'], $statuses['repair'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
         $this->upsertAsset('DEMO-RF-EAPSU-001', 'EA-PS 9080-60 - Rabat Systems', $models['ea_power_supply'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
     }
@@ -708,7 +786,8 @@ class ReuseWorkflowDemoSeeder extends Seeder
         Discipline $discipline,
         User $admin,
         ?User $assignedTo = null,
-        ?string $expectedCheckin = null
+        ?string $expectedCheckin = null,
+        ?Project $project = null
     ): Asset {
         $asset = Asset::withoutGlobalScopes()->firstOrNew(['asset_tag' => $tag]);
         $asset->forceFill([
@@ -725,6 +804,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'assigned_to' => $assignedTo?->id,
             'assigned_type' => $assignedTo ? User::class : null,
             'expected_checkin' => $expectedCheckin,
+            'project_id' => $project?->id,
             'requestable' => 1,
             'notes' => 'Deterministic asset created by ReuseWorkflowDemoSeeder.',
         ]);
@@ -777,33 +857,35 @@ class ReuseWorkflowDemoSeeder extends Seeder
     private function printManifest(): void
     {
         $this->command?->info('Reuse-first demo dataset is ready.');
-        $this->command?->line('Run again safely with: php artisan db:seed --class=ReuseWorkflowDemoSeeder --force');
+        $this->command?->line('Isolated demo database only. Rerunning restores seeded assets and accounts, so complete the exercise before reseeding.');
         $this->command?->newLine();
         $this->command?->line('Shared password: '.self::PASSWORD);
         $this->command?->line('Seeded assets: '.count(self::ASSET_TAGS).' (search Hardware for DEMO-RF-)');
-        $this->command?->line('EPL: demo-EPL');
+        $this->command?->line('Model requester: demo-REQUESTER');
         $this->command?->line('AFM (Communication): demo-AFM-COMMUNICATION');
         $this->command?->line('AFM (Lab/Power): demo-AFM-LAB');
-        $this->command?->line('Source RAC: demo-RAC-VALLS');
-        $this->command?->line('Receiving RAC: demo-RAC-RABAT');
-        $this->command?->line('RAC used to close the intentional gap: demo-RAC-RABAT');
-        $this->command?->line('Requestor: demo-REQUESTOR');
+        $this->command?->line('Valls RAC / SOFTWARE: demo-RAC-VALLS-SOFTWARE');
+        $this->command?->line('Valls RAC / HARDWARE: demo-RAC-VALLS-HARDWARE');
+        $this->command?->line('Rabat RAC / HARDWARE: demo-RAC-RABAT-HARDWARE');
+        $this->command?->line('Rabat RAC / SYSTEMS: demo-RAC-RABAT-SYSTEMS');
+        $this->command?->line('Rabat RAC / SOFTWARE (intentional gap; no assignment initially): demo-RAC-RABAT-SOFTWARE');
+        $this->command?->line('Basic requestor: demo-REQUESTOR');
         $this->command?->line('GSA / Administrator: demo-GSA');
         $this->command?->newLine();
         $this->command?->line('No checkout requests are pre-created; submit the workflow live to trigger notifications.');
-        $this->command?->line('Projects: DEMO - BCM (primary workflow), DEMO - C1A (secondary)');
+        $this->command?->line('RFQs: DEMO - BCM (primary), DEMO - C1A (other RFQ); Needed By is 30 days from seeding.');
+        $this->command?->line('VN1630A: DEMO-RF-VN-004 is due back in 14 days; DEMO-RF-VN-005 is reserved for DEMO - C1A.');
         $this->command?->line('Companies: Rabat, Valls, Pune');
         $this->command?->line('FMCS and FMCS location scoping: enabled');
         $this->command?->line('Destination: Rabat');
-        $this->command?->line('Needed by: 2026-09-30');
-        $this->command?->line('Vector VN1630A CAN/LIN Interface: quantity 5 / HARDWARE');
-        $this->command?->line('SEGGER J-Link PRO Debug Probe: quantity 1 / SOFTWARE');
+        $this->command?->line('For each case, sign in as demo-REQUESTER and submit a separate request for DEMO - BCM / Rabat; Needed By comes from the RFQ.');
+        $this->command?->line('Allocation: VN1630A, quantity 1 / HARDWARE; demo-RAC-RABAT-HARDWARE allocates DEMO-RF-VN-001.');
+        $this->command?->line('Transfer: J-Link PRO, quantity 1 / SOFTWARE; demo-RAC-VALLS-SOFTWARE starts transfer of DEMO-RF-JLINK-001.');
+        $this->command?->line('Unavailable after verification: E36313A, quantity 1 / SYSTEMS; demo-RAC-RABAT-SYSTEMS checks DEMO-RF-PSU-001, marks it Out for Repair, then records no more stock.');
         $this->command?->line('Intentional routing gap: Rabat / SOFTWARE');
         $this->command?->line('Gap alerts: enabled for demo-gsa@example.com');
         $this->command?->line('Submitting the cart sends the initial RAC and routing-gap notifications.');
-        $this->command?->line('After assigning the missing RAC, reconcile with: php artisan snipeit:reconcile-rac-routing');
-        $this->command?->line('Direct reuse line: Vector VN1630A CAN/LIN Interface');
-        $this->command?->line('Cross-company transfer line: SEGGER J-Link PRO Debug Probe');
-        $this->command?->line('Expected emails after submitting both cart lines: demo-RAC-RABAT (Vector), demo-RAC-VALLS (J-Link), and demo-gsa@example.com (Rabat / SOFTWARE gap).');
+        $this->command?->line('After assigning the missing Rabat / SOFTWARE RAC, reconcile with: php artisan snipeit:reconcile-rac-routing');
+        $this->command?->line('Expected initial routing: Rabat HARDWARE for allocation, Valls SOFTWARE for transfer, Rabat SYSTEMS for verification, plus a GSA alert for the Rabat / SOFTWARE gap.');
     }
 }
