@@ -9,203 +9,272 @@
 @stop
 
 @section('content')
-    <div class="row">
-        <div class="col-md-12">
-            <div class="box box-default">
-                <div class="box-header with-border">
-                    <div class="pull-right">
-                        <a href="{{ route('requests.index') }}" class="btn btn-default">
-                            <i class="fas fa-list" aria-hidden="true"></i>
-                            Submitted Requests
-                        </a>
-                        <button type="button" class="btn btn-primary" id="modelRequestCartButton">
-                            <i class="fas fa-shopping-cart" aria-hidden="true"></i>
-                            Request Cart
-                            <x-new-feature-label />
-                            <span class="badge" id="modelRequestCartCount">{{ count(session('model_request_cart', [])) }}</span>
-                        </button>
-                    </div>
-                    <h2 class="box-title">Request Models</h2>
+<div class="row">
+    <div class="col-md-12">
+        <div class="box box-default">
+            <div class="box-header with-border">
+                <div class="pull-right">
+                    <a href="{{ route('requests.index') }}" class="btn btn-default">
+                        <i class="fas fa-list" aria-hidden="true"></i>
+                        Submitted Requests
+                    </a>
+                    <button type="button" class="btn btn-primary" id="modelRequestCartButton">
+                        <i class="fas fa-shopping-cart" aria-hidden="true"></i>
+                        Request Cart
+                        <x-new-feature-label />
+                        <span class="badge" id="modelRequestCartCount">{{ count(session('model_request_cart', [])) }}</span>
+                    </button>
                 </div>
+                <h2 class="box-title">Request Models</h2>
+            </div>
 
-                <div class="box-body">
-                    @if ($models->isEmpty())
-                        <div class="alert alert-info">
-                            <i class="fas fa-info-circle" aria-hidden="true"></i>
-                            No models with reusable inventory are currently available.
-                        </div>
-                    @else
-                        <div class="clearfix" id="requestableModelsToolbar" style="margin-bottom:15px">
-                            <div class="pull-left form-inline">
-                                <label for="requestableModelsCategoryFilter">Category</label>
-                                <select id="requestableModelsCategoryFilter" class="form-control input-sm">
-                                    <option value="">All categories</option>
-                                    @foreach ($models->pluck('category.name')->filter()->unique()->sort() as $categoryName)
-                                        <option value="{{ $categoryName }}">{{ $categoryName }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="pull-right text-muted">Type a technical field to add a filter.</div>
-                        </div>
-
-                        <div id="requestableSpecificationChips" class="form-inline" style="margin-bottom:8px" aria-live="polite"></div>
-
-                        <div class="table-responsive">
-                            <table
-                                id="requestableModelsTable"
-                                class="table table-striped snipe-table"
-                                data-id-table="requestableModelsTable"
-                                data-cookie-id-table="requestableModelsTable"
-                                data-click-to-select="false"
-                                data-advanced-search="false"
-                                data-search="true"
-                                data-pagination="true">
-                                <thead>
-                                    <tr>
-                                        <th data-field="id" data-visible="false" data-sortable="true">ID</th>
-                                        <th data-sortable="true">{{ trans('general.image') }}</th>
-                                        <th data-sortable="true">{{ trans('admin/hardware/table.asset_model') }}</th>
-                                        <th data-field="category" data-sortable="true">{{ trans('general.category') }}</th>
-                                        <th data-field="specifications">Technical specifications</th>
-                                        <th data-sortable="true">Reusable Assets <x-new-feature-label /></th>
-                                        <th data-sortable="true">Reference Price <x-new-feature-label /></th>
-                                        <th data-sortable="false">Total Needed <x-new-feature-label /></th>
-                                        <th data-sortable="false">Discipline <x-new-feature-label /></th>
-                                        <th data-sortable="false">Destination Site <x-new-feature-label /></th>
-                                        <th data-sortable="false" class="text-right">{{ trans('table.actions') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($models as $model)
-                                        @php
-                                            $modelSpecificationFields = collect($model->fieldset?->fields)
-                                                ->filter(fn ($field) => $field->show_in_requestable_list && ! $field->is_unique && ! $field->field_encrypted)
-                                                ->values();
-                                            $specs = $modelSpecificationFields
-                                                ->mapWithKeys(fn ($field) => [$field->id => $model->specificationValue($field)])
-                                                ->filter(fn ($value) => filled($value));
-                                        @endphp
-                                        <tr>
-                                            <td>{{ $model->id }}</td>
-                                            <td>
-                                                @if ($model->image && $model->getImageUrl())
-                                                    <img
-                                                        src="{{ $model->getImageUrl() }}"
-                                                        alt=""
-                                                        style="max-height: {{ $snipeSettings->thumbnail_max_h }}px; width:auto;"
-                                                        class="img-responsive">
-                                                @endif
-                                            </td>
-                                            <td>{{ $model->name }}</td>
-                                            <td>{{ $model->category?->name }}</td>
-                                            <td>
-                                                @forelse ($specs as $id => $value)
-                                                    <span class="label label-default">
-                                                        {{ $modelSpecificationFields->firstWhere('id', $id)?->name }}: {{ $value }}
-                                                    </span>
-                                                @empty
-                                                    &mdash;
-                                                @endforelse
-                                            </td>
-                                            <td>{{ $model->reusable_assets_count }}</td>
-                                            <td>
-                                                @if ($model->reference_price !== null)
-                                                    {{ App\Helpers\Helper::formatCurrencyOutput($model->reference_price) }}
-                                                @else
-                                                    &mdash;
-                                                @endif
-                                            </td>
-                                            <td>
-                                                <input
-                                                    type="number"
-                                                    min="1"
-                                                    value="1"
-                                                    id="model-booking-quantity-{{ $model->id }}"
-                                                    class="form-control input-sm"
-                                                    style="width:70px">
-                                            </td>
-                                            <td>
-                                                <select id="model-booking-discipline-{{ $model->id }}" class="form-control input-sm">
-                                                    <option value="">{{ trans('general.select_discipline') }}</option>
-                                                    @foreach ($disciplines as $discipline)
-                                                        <option value="{{ $discipline->id }}">{{ $discipline->name }}</option>
-                                                    @endforeach
-                                                </select>
-                                            </td>
-                                            <td>
-                                                <select id="model-booking-company-{{ $model->id }}" class="form-control input-sm">
-                                                    <option value="">{{ trans('general.select_company') }}</option>
-                                                    @foreach ($companies as $company)
-                                                        <option value="{{ $company->id }}">{{ $company->name }}</option>
-                                                    @endforeach
-                                                </select>
-                                            </td>
-                                            <td>
-                                                <button
-                                                    type="button"
-                                                    class="btn btn-primary btn-sm add-model-to-request-cart"
-                                                    data-model-id="{{ $model->id }}">
-                                                    <i class="fas fa-cart-plus" aria-hidden="true"></i>
-                                                    Add to Cart
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
+            <div class="box-body">
+                <button type="button" id="catalogueFiltersButton" class="btn btn-primary" aria-controls="catalogueFiltersPanel" aria-expanded="false" style="display:none;">
+                    <i class="fas fa-filter" aria-hidden="true"></i> Filters{{ ($filterCount = count($technicalFilters) + ($categoryId ? 1 : 0) + ($search !== '' ? 1 : 0)) ? ' ('.$filterCount.')' : '' }}
+                </button>
+                <div id="catalogueFiltersPanel" role="region" aria-label="Catalogue filters" hidden style="margin-bottom:12px;">
+                    <form id="requestableCatalogueFilters" method="GET" action="{{ route('requestable-assets') }}" style="display:flex;align-items:center;gap:8px;max-width:100%;">
+                        <input type="hidden" name="search" value="{{ $search }}">
+                        <label for="catalogue-category" style="margin-bottom:0;">{{ trans('general.category') }}</label>
+                        <select id="catalogue-category" name="category_id" class="form-control select2" style="width:240px;">
+                            <option value="">All categories</option>
+                            @foreach ($categories as $category)
+                                <option value="{{ $category->id }}" {{ (string) $categoryId === (string) $category->id ? 'selected' : '' }}>{{ $category->name }}</option>
+                            @endforeach
+                        </select>
+                    </form>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;">
+                    @if ($categoryId)
+                        <a href="{{ route('requestable-assets', request()->except('category_id', 'page')) }}" class="btn btn-primary btn-sm" style="border-radius:16px;" aria-label="Remove category filter">Category: {{ $categories->firstWhere('id', $categoryId)?->name }} ×</a>
+                    @endif
+                    <div id="requestableSpecificationChips" class="form-inline" aria-live="polite"></div>
+                    @if ($search !== '' || $categoryId || count($technicalFilters))
+                        <a href="{{ route('requestable-assets') }}" class="btn btn-link btn-sm">Clear filters</a>
                     @endif
                 </div>
+
+                <div id="requestableModelsToolbar">
+                    <form id="requestableModelsBulkForm" class="form-inline">
+                        <label for="requestableModelsBulkAction" class="sr-only">{{ trans('general.bulk_actions') }}</label>
+                        <select id="requestableModelsBulkAction" name="bulk_actions" class="form-control select2" style="width: 200px;" aria-label="bulk_actions">
+                            <option value="add_to_cart">Add Selected to Cart</option>
+                        </select>
+                        <button type="submit" class="btn btn-primary" id="requestableModelsBulkAddButton" disabled>{{ trans('button.go') }}</button>
+                    </form>
+                </div>
+
+                    <div class="table-responsive">
+                        <table
+                            id="requestableModelsTable"
+                            class="table table-striped snipe-table"
+                            data-id-table="requestableModelsTable"
+                            data-cookie-id-table="requestableModelsDemandTable"
+                            data-bulk-button-id="#requestableModelsBulkAddButton"
+                            data-bulk-form-id="#requestableModelsBulkForm"
+                            data-click-to-select="false"
+                            data-toolbar="#requestableModelsToolbar"
+                            data-search="true"
+                            data-search-text="{{ $search }}"
+                            data-catalogue-search="true"
+                            data-advanced-search="false"
+                            data-cookie="false"
+                            data-addrbar="false"
+                            data-empty-message="No catalogue models match your search."
+                            data-pagination="false">
+                            <thead>
+                                <tr>
+                                    <th data-field="state" data-checkbox="true"></th>
+                                    <th data-field="id" data-visible="false">ID</th>
+                                    <th data-sortable="false">{{ trans('general.image') }}</th>
+                                    <th data-sortable="true">{{ trans('admin/hardware/table.asset_model') }}</th>
+                                    <th data-sortable="true">{{ trans('general.category') }}</th>
+                                    <th data-field="specifications" data-sortable="false">Technical specifications</th>
+                                    <th data-sortable="false">Total Needed <x-new-feature-label /></th>
+                                    <th data-sortable="false">Discipline <x-new-feature-label /></th>
+                                    <th data-sortable="false">Destination Site <x-new-feature-label /></th>
+                                    <th data-sortable="false" class="text-right">{{ trans('table.actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($models as $requestableModel)
+                                    <tr>
+                                        <td></td>
+                                        <td>{{ $requestableModel->id }}</td>
+                                        <td>
+                                            @if ($requestableModel->image && $requestableModel->getImageUrl())
+                                                <img
+                                                    src="{{ $requestableModel->getImageUrl() }}"
+                                                    alt=""
+                                                    style="max-height: {{ $snipeSettings->thumbnail_max_h }}px; width:auto;"
+                                                    class="img-responsive">
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @can('view', $requestableModel)
+                                                <a href="{{ route('models.show', $requestableModel->id) }}">{{ $requestableModel->name }}</a>
+                                            @else
+                                                {{ $requestableModel->name }}
+                                            @endcan
+                                            @if ($requestableModel->obsolete)<span class="label label-warning">Obsolete</span>@endif
+                                        </td>
+                                        <td>
+                                            @if ($requestableModel->category)
+                                                @can('view', $requestableModel->category)
+                                                    <a href="{{ route('categories.show', $requestableModel->category->id) }}">{{ $requestableModel->category->name }}</a>
+                                                @else
+                                                    {{ $requestableModel->category->name }}
+                                                @endcan
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @php
+                                                $specificationFields = ($requestableModel->fieldset?->fields ?? collect())->filter(fn ($field) => $field->show_in_requestable_list && ! $field->field_encrypted && ! $field->is_unique);
+                                            @endphp
+                                            @if ($specificationFields->isNotEmpty())
+                                                @foreach ($specificationFields as $field)
+                                                    <span class="label label-default" style="display:inline-block;white-space:normal;text-align:left;margin:2px 2px 2px 0;">{{ $field->name }}: {{ $requestableModel->specificationValue($field) ?? '—' }}</span>
+                                                @endforeach
+                                            @else
+                                                <span class="text-muted">—</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value="1"
+                                                id="model-booking-quantity-{{ $requestableModel->id }}"
+                                                class="form-control input-sm model-request-inline-control"
+                                                style="width:70px;">
+                                        </td>
+                                        <td>
+                                            <select
+                                                id="model-booking-discipline-{{ $requestableModel->id }}"
+                                                class="form-control input-sm model-request-inline-control"
+                                                style="width:160px;">
+                                                <option value="">{{ trans('general.select_discipline') }}</option>
+                                                @foreach ($disciplines as $discipline)
+                                                    <option value="{{ $discipline->id }}">{{ $discipline->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <select
+                                                id="model-booking-company-{{ $requestableModel->id }}"
+                                                class="form-control input-sm model-request-inline-control"
+                                                style="width:160px;">
+                                                <option value="">{{ trans('general.select_company') }}</option>
+                                                @foreach ($companies as $company)
+                                                    <option value="{{ $company->id }}">{{ $company->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td class="text-right">
+                                            <button
+                                                type="button"
+                                                class="btn btn-primary btn-sm add-model-to-request-cart"
+                                                data-model-id="{{ $requestableModel->id }}">
+                                                <i class="fas fa-cart-plus" aria-hidden="true"></i>
+                                                Add to Request
+                                            </button>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-muted">Showing {{ $models->firstItem() ?? 0 }}–{{ $models->lastItem() ?? 0 }} of {{ $models->total() }} models. Selection applies to this page; your cart is retained across pages.</p>
+                    {{ $models->links() }}
             </div>
         </div>
     </div>
+</div>
 @stop
 
 @section('moar_scripts')
     @include('partials.bootstrap-table', [
         'exportFile' => 'requestable-models-export',
         'search' => true,
-        'clientSearch' => true,
+        'clientSearch' => false,
     ])
 
     <script nonce="{{ csrf_token() }}">
         var requestableSpecificationFields = @json($specificationSearchFields);
+        function requestLineForModel(modelId) {
+            var quantity = parseInt($('#model-booking-quantity-' + modelId).val(), 10);
+            var disciplineId = parseInt($('#model-booking-discipline-' + modelId).val(), 10);
+            var companyId = parseInt($('#model-booking-company-' + modelId).val(), 10);
 
-        function requestLineForModel(id) {
-            var quantity = parseInt($('#model-booking-quantity-' + id).val(), 10);
-            var disciplineId = parseInt($('#model-booking-discipline-' + id).val(), 10);
-            var companyId = parseInt($('#model-booking-company-' + id).val(), 10);
+            if (!quantity) {
+                window.alert('Enter a total needed quantity for each model.');
+                return null;
+            }
 
-            if (!quantity || !disciplineId || !companyId) {
-                window.alert('Enter a total needed quantity, discipline, and destination site for each model.');
+            if (!disciplineId) {
+                window.alert('Select a discipline for each model.');
+                return null;
+            }
 
+            if (!companyId) {
+                window.alert('Select a site for each model.');
                 return null;
             }
 
             return {
-                model_id: id,
+                model_id: modelId,
                 quantity: quantity,
                 discipline_id: disciplineId,
                 company_id: companyId
             };
         }
 
-        $(document).on('click', '.add-model-to-request-cart', function () {
-            var line = requestLineForModel(+$(this).data('model-id'));
+        $(document)
+            .off('click.add-model-request', '.add-model-to-request-cart')
+            .on('click.add-model-request', '.add-model-to-request-cart', function () {
+                var line = requestLineForModel(parseInt($(this).data('model-id'), 10));
 
-            if (line) {
-                addLinesToRequestCart([line], false);
+                if (line) {
+                    addLinesToRequestCart([line], false);
+                }
+            });
+
+        $('#requestableModelsBulkForm').on('submit', function (event) {
+            event.preventDefault();
+
+            var rows = $('#requestableModelsTable').bootstrapTable('getSelections');
+
+            if (!rows.length) {
+                window.alert('Select at least one model.');
+                return false;
             }
-        });
 
+            var lines = [];
+
+            for (var i = 0; i < rows.length; i++) {
+                var line = requestLineForModel(parseInt(rows[i].id, 10));
+
+                if (!line) {
+                    return false;
+                }
+
+                lines.push(line);
+            }
+
+            addLinesToRequestCart(lines, false);
+            return false;
+        });
         $(function () {
             var $table = $('#requestableModelsTable');
-            var $category = $('#requestableModelsCategoryFilter');
-            var tokens = [];
-            var freeTextSearch = '';
+            var $category = $('#catalogue-category');
+            var tokens = @json($technicalFilters).map(function (token) {
+                var field = requestableSpecificationFields.find(function (field) { return field.id === Number(token.field_id); });
+                return { field: field, operator: token.operator, value: token.value, number: Number(token.value) };
+            });
+            var freeTextSearch = @json($search);
             var hideSuggestionsTimer;
+            var searchTimer;
             var isResettingSearch = false;
-            var wasTypingTechnicalExpression = false;
 
             if (!$table.length) {
                 return;
@@ -218,25 +287,22 @@
                 zIndex: 1050
             });
             var $chips = $('#requestableSpecificationChips');
+            var $filtersButton = $('#catalogueFiltersButton');
+            $table.closest('.bootstrap-table').find('.fixed-table-toolbar .columns').prepend($filtersButton);
+            $filtersButton.show().on('click', function () {
+                var panel = document.getElementById('catalogueFiltersPanel');
+                panel.hidden = !panel.hidden;
+                $(this).attr('aria-expanded', String(!panel.hidden));
+                if (!panel.hidden) {
+                    $category.select2('open');
+                }
+            });
 
             $input.parent().css('position', 'relative').append($menu);
             $menu.on('mousedown', function (event) {
                 clearTimeout(hideSuggestionsTimer);
                 event.preventDefault();
             });
-
-            function specificationValues(row) {
-                var values = {};
-                $('<div>').html(row.specifications || '').find('.label').each(function () {
-                    var text = $(this).text().trim();
-                    var separator = text.indexOf(': ');
-                    if (separator !== -1) {
-                        values[text.slice(0, separator).toLowerCase()] = text.slice(separator + 2).trim();
-                    }
-                });
-
-                return values;
-            }
 
             function availableFields() {
                 var category = $category.val();
@@ -273,7 +339,7 @@
 
             function isPotentialTechnicalField(value) {
                 return !!value && availableFields().some(function (field) {
-                    return field.name.toLowerCase().indexOf(value.toLowerCase()) === 0;
+                    return field.name.toLowerCase().indexOf(value.toLowerCase()) !== -1;
                 });
             }
 
@@ -283,67 +349,17 @@
                 isResettingSearch = false;
             }
 
-            function searchableText(row) {
-                return $('<div>')
-                    .html([row['2'], row.category, row['4'], row.specifications, row['6'], row['7']].join(' '))
-                    .text()
-                    .replace(/\s+/g, ' ')
-                    .toLowerCase();
-            }
-
             function applyFilters() {
-                var category = $category.val();
-                var filters = category ? { category: category } : {};
-
-                $table.bootstrapTable('filterBy', filters, {
-                    filterAlgorithm: function (row) {
-                        if (category && $('<div>').html(row.category || '').text().trim() !== category) {
-                            return false;
-                        }
-
-                        if (freeTextSearch && searchableText(row).indexOf(freeTextSearch.toLowerCase()) === -1) {
-                            return false;
-                        }
-
-                        var specifications = specificationValues(row);
-
-                        return tokens.every(function (token) {
-                            var specification = specifications[token.field.name.toLowerCase()];
-                            if (specification === undefined) {
-                                return false;
-                            }
-
-                            if (token.field.numeric) {
-                                var number = Number(specification);
-                                if (!isFinite(number)) {
-                                    return false;
-                                }
-
-                                if (token.operator === '>=') {
-                                    return number >= token.number;
-                                }
-
-                                if (token.operator === '<=') {
-                                    return number <= token.number;
-                                }
-
-                                return number === token.number;
-                            }
-
-                            if (token.field.multiple) {
-                                return specification.split(', ').some(function (selectedValue) {
-                                    return selectedValue.toLowerCase() === token.value.toLowerCase();
-                                });
-                            }
-
-                            if (token.field.values.length || token.operator === '=') {
-                                return specification.toLowerCase() === token.value.toLowerCase();
-                            }
-
-                            return specification.toLowerCase().indexOf(token.value.toLowerCase()) !== -1;
-                        });
-                    },
+                var url = new URL(@json(route('requestable-assets')));
+                if ($category.val()) url.searchParams.set('category_id', $category.val());
+                if (freeTextSearch) url.searchParams.set('search', freeTextSearch);
+                tokens.forEach(function (token, index) {
+                    var prefix = 'specifications[' + index + ']';
+                    url.searchParams.set(prefix + '[field_id]', token.field.id);
+                    url.searchParams.set(prefix + '[operator]', token.operator);
+                    url.searchParams.set(prefix + '[value]', token.value);
                 });
+                window.location.assign(url.toString());
             }
 
             function renderChips() {
@@ -359,7 +375,7 @@
                     var operatorLabel = token.operator === ':'
                         ? (token.field.multiple ? 'includes' : (token.field.values.length ? 'is' : 'contains'))
                         : token.operator;
-                    var $chip = $('<button type="button" class="btn btn-primary btn-sm" style="margin-right:6px; margin-bottom:6px; border-radius:16px"></button>')
+                    var $chip = $('<button type="button" class="btn btn-primary btn-sm" style="margin-right:6px; border-radius:16px"></button>')
                         .text(token.field.name + ' ' + operatorLabel + ' ' + token.value + ' ×')
                         .on('click', function () {
                             tokens.splice(index, 1);
@@ -371,7 +387,7 @@
                 });
 
                 if (freeTextSearch) {
-                    $('<button type="button" class="btn btn-primary btn-sm" style="margin-right:6px; margin-bottom:6px; border-radius:16px"></button>')
+                    $('<button type="button" class="btn btn-primary btn-sm" style="margin-right:6px; border-radius:16px"></button>')
                         .text('Text contains ' + freeTextSearch + ' ×')
                         .on('click', function () {
                             freeTextSearch = '';
@@ -538,58 +554,36 @@
             }
 
             $input[0].addEventListener('input', function (event) {
+                event.stopImmediatePropagation();
+                clearTimeout(searchTimer);
                 var value = $.trim($input.val());
-
-                if (isTechnicalExpression(value) || isPotentialTechnicalField(value)) {
-                    event.stopImmediatePropagation();
-                    if (!wasTypingTechnicalExpression) {
-                        clearFreeTextSearch();
-                        $input.val(value);
-                    }
-                    wasTypingTechnicalExpression = true;
-                    suggest();
-                } else if (!isResettingSearch) {
-                    wasTypingTechnicalExpression = false;
-                    // Deleting the text in the shared input makes room for the
-                    // next field; the applied text chip stays until explicitly removed.
-                    if (freeTextSearch && /^delete/.test(event.inputType || '')) {
-                        event.stopImmediatePropagation();
-                        return;
-                    }
-                    freeTextSearch = value;
-                    renderChips();
-                    applyFilters();
+                if (!isTechnicalExpression(value) && !isPotentialTechnicalField(value)) {
+                    searchTimer = setTimeout(function () { freeTextSearch = value; applyFilters(); }, 600);
                 }
+                suggest();
             }, true);
 
             $input.closest('.search')[0].addEventListener('click', function (event) {
                 if (event.target.closest('button[name="clearSearch"]')) {
                     freeTextSearch = '';
-                    wasTypingTechnicalExpression = false;
                     renderChips();
                     applyFilters();
                 }
             }, true);
 
             $input[0].addEventListener('keyup', function (event) {
-                if (isTechnicalExpression($.trim($input.val())) || isPotentialTechnicalField($.trim($input.val()))) {
-                    event.stopImmediatePropagation();
-                }
+                event.stopImmediatePropagation();
             }, true);
 
             $input
                 .on('input', suggest)
                 .on('keydown', function (event) {
                     if (event.key === 'Enter') {
-                        if (commitSearch()) {
-                            event.preventDefault();
-                        } else if (isPotentialTechnicalField($.trim($input.val()))) {
+                        clearTimeout(searchTimer);
+                        event.preventDefault();
+                        if (!commitSearch()) {
                             freeTextSearch = $.trim($input.val());
-                            $table.bootstrapTable('resetSearch', freeTextSearch);
-                            renderChips();
                             applyFilters();
-                            $menu.hide();
-                            event.preventDefault();
                         }
                     }
 
@@ -603,19 +597,8 @@
                     }, 150);
                 });
 
-            freeTextSearch = $table.bootstrapTable('getOptions').searchText || '';
             renderChips();
-
-            var bootstrapTable = $table.data('bootstrap.table');
-            var selectedCategory = bootstrapTable && bootstrapTable.filterColumns
-                ? bootstrapTable.filterColumns.category
-                : '';
-
-            $category.val(selectedCategory || '').on('change', applyFilters);
-
-            if (selectedCategory) {
-                applyFilters();
-            }
+            $category.on('change', applyFilters);
         });
     </script>
 @stop

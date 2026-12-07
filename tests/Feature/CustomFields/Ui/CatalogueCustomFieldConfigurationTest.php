@@ -34,7 +34,7 @@ class CatalogueCustomFieldConfigurationTest extends TestCase
             ->post(route('fieldsets.associate', $fieldset), ['field_id' => $field->id])
             ->assertSessionHasErrors('field_id');
 
-        $this->assertDatabaseMissing('custom_field_custom_fieldsets', [
+        $this->assertDatabaseMissing('custom_field_custom_fieldset', [
             'custom_field_id' => $field->id,
             'custom_fieldset_id' => $fieldset->id,
         ]);

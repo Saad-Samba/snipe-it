@@ -17,11 +17,6 @@
 
             <div class="box box-default">
                 <div class="box-body">
-                    @if ($showSubmissionBatches ?? false)
-                        <div class="alert alert-info">
-                            Each row is one cart submission. Open a submission to review its models, then select an availability value to inspect the related assets.
-                        </div>
-                    @endif
                     @if (!empty($filteredSubmission))
                         <div class="alert alert-info" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                             <span>
@@ -30,7 +25,12 @@
                                     for <strong>{{ $filteredSubmission['project'] }}</strong>
                                 @endif
                             </span>
+                            <span>
+                                @if ($filteredSubmission['sourcing_export_url'] ?? null)
+                                    <a href="{{ $filteredSubmission['sourcing_export_url'] }}" id="submissionSourcingExportButton" class="btn btn-primary" style="display:none;"><i class="fas fa-file-excel" aria-hidden="true"></i> Export Submission Sourcing</a>
+                                @endif
                             <a href="{{ route('requests.index') }}" class="btn btn-default btn-sm">Back to submissions</a>
+                            </span>
                         </div>
                     @endif
                     @if (!empty($filteredModel))
@@ -85,6 +85,17 @@
     <script nonce="{{ csrf_token() }}">
         $(function () {
             var $table = $('#userRequests, #userRequestSubmissions');
+
+            function placeSourcingExportButton() {
+                var $buttons = $table.closest('.bootstrap-table').find('.fixed-table-toolbar .columns');
+                var $export = $('#submissionSourcingExportButton');
+                if ($buttons.length && $export.length) {
+                    $buttons.prepend($export);
+                    $export.show();
+                }
+            }
+            $table.on('post-header.bs.table', placeSourcingExportButton);
+            placeSourcingExportButton();
 
             function getActiveAdvancedFilters() {
                 var bootstrapTableInstance = $table.data('bootstrap.table');
