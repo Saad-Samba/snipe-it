@@ -37,7 +37,7 @@ class EmailNotificationsToUserUponCheckinTest extends TestCase
         });
     }
 
-    public function test_check_in_email_sent_to_user_for_asset_category_even_if_disabled_in_input()
+    public function test_check_in_email_not_sent_to_user_when_asset_category_notifications_are_disabled()
     {
         $user = User::factory()->create();
         $asset = Asset::factory()->assignedToUser($user)->create();
@@ -46,7 +46,7 @@ class EmailNotificationsToUserUponCheckinTest extends TestCase
 
         $this->fireCheckInEvent($asset->fresh(['model.category']), $user);
 
-        Mail::assertSent(CheckinAssetMail::class, function ($mail) use ($user) {
+        Mail::assertNotSent(CheckinAssetMail::class, function ($mail) use ($user) {
             return $mail->hasTo($user->email);
         });
     }
