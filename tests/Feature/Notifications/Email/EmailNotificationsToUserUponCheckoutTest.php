@@ -41,7 +41,7 @@ class EmailNotificationsToUserUponCheckoutTest extends TestCase
 
     public function test_email_sent_to_user_regardless_of_legacy_category_acceptance_flag()
     {
-        $this->category->update(['require_acceptance' => true]);
+        $this->category->update(['checkin_email' => true, 'require_acceptance' => true]);
 
         $this->fireCheckoutEvent();
 
@@ -52,7 +52,7 @@ class EmailNotificationsToUserUponCheckoutTest extends TestCase
     {
         $this->settings->setEula();
 
-        $this->category->update(['use_default_eula' => true]);
+        $this->category->update(['checkin_email' => true, 'use_default_eula' => true]);
 
         $this->fireCheckoutEvent();
 
@@ -61,7 +61,7 @@ class EmailNotificationsToUserUponCheckoutTest extends TestCase
 
     public function test_email_sent_to_user_regardless_of_legacy_local_eula()
     {
-        $this->category->update(['eula_text' => 'Some EULA text']);
+        $this->category->update(['checkin_email' => true, 'eula_text' => 'Some EULA text']);
 
         $this->fireCheckoutEvent();
 

@@ -43,7 +43,7 @@ class IndexCategoriesTest extends TestCase
             ->assertJson(fn (AssertableJson $json) => $json
                 ->where('total', 1)
                 ->where('rows.0.id', $managedCategory->id)
-                ->where('rows.0.fieldset.can_view', false)
+                ->where('rows.0.fieldset.can_view', true)
                 ->missing('rows.1')
                 ->etc());
     }

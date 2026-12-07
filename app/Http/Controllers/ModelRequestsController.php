@@ -128,7 +128,14 @@ class ModelRequestsController extends Controller
             })->whereHas('defaultValues', function ($query) use ($field, $filter, $numeric) {
                 $query->where('custom_fields.id', $field->id);
                 if ($numeric) {
-                    $query->whereRaw("TRIM(models_custom_fields.default_value) REGEXP '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'")
+                    $connection = $query->getModel()->getConnection();
+                    if ($connection->getDriverName() === 'sqlite') {
+                        $connection->getPdo()->sqliteCreateFunction('regexp', static function ($pattern, $value) {
+                            return $value !== null && preg_match('~'.$pattern.'~D', $value) === 1;
+                        }, 2);
+                    }
+                    $operator = $connection->getDriverName() === 'pgsql' ? '~' : 'REGEXP';
+                    $query->whereRaw("TRIM(models_custom_fields.default_value) {$operator} ?", ['^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'])
                         ->whereRaw('CAST(models_custom_fields.default_value AS DECIMAL(30, 10)) '.($filter['operator'] === ':' ? '=' : $filter['operator']).' ?', [(float) $filter['value']]);
                 } else {
                     $value = mb_strtolower($filter['value']);
