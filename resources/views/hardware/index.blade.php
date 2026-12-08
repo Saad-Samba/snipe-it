@@ -151,6 +151,9 @@
                 data-sort-name="name"
                 data-search-text="{{ Request::filled('request_id') ? '' : session()->get('search') }}"
                 data-show-columns-search="true"
+                @if ($coordinatorTarget && ! auth()->user()->isSuperUser() && request()->input('request_bucket') === 'reusable_now')
+                data-empty-message="No reusable assets are currently available in your routed scope."
+                @endif
                 @if ($assignedCandidates)
                 data-empty-message="No eligible assigned candidates match the current filters."
                 @else
