@@ -26,6 +26,12 @@ class RequestSourcingExportTest extends TestCase
         Storage::fake('public');
         $this->seed(ReuseWorkflowDemoSeeder::class);
         $this->assertSame(0, Asset::where('asset_tag', 'like', 'DEMO-RF-%')->whereNull('project_id')->count());
+        $this->assertFalse((bool) Project::where('name', 'DEMO - BDU')->firstOrFail()->is_rfq);
+        $this->assertFalse((bool) Project::where('name', 'DEMO - VCU1')->firstOrFail()->is_rfq);
+        $this->assertTrue((bool) Project::where('name', 'DEMO - C1A')->firstOrFail()->is_rfq);
+        $this->assertSame('DEMO - BDU', Asset::where('asset_tag', 'DEMO-RF-VN-004')->firstOrFail()->project->name);
+        $this->assertSame('DEMO - VCU1', Asset::where('asset_tag', 'DEMO-RF-VN-006')->firstOrFail()->project->name);
+        $this->assertSame('DEMO - C1A', Asset::where('asset_tag', 'DEMO-RF-VN-005')->firstOrFail()->project->name);
         $requester = User::where('username', 'demo-REQUESTER')->firstOrFail();
         $project = Project::where('name', 'DEMO - BCM')->firstOrFail();
         $model = AssetModel::where('name', 'VN1630A')->firstOrFail();
@@ -36,7 +42,7 @@ class RequestSourcingExportTest extends TestCase
 
         $book = $this->workbook($this->actingAs($requester)->get(route('requests.submission-sourcing-export', $request)));
         $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
-        $this->assertSame(1, $rows->where(0, 'Due Back')->where(1, 'DEMO - BCM')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'Due Back')->where(1, 'Other projects / RFQs')->sum(4));
         $this->assertSame(1, $rows->where(0, 'In Use')->where(1, 'Other projects / RFQs')->sum(4));
         $this->assertSame(1, $rows->where(0, 'Reserved for Other RFQs')->where(1, 'Other projects / RFQs')->sum(4));
         $this->assertFalse($rows->pluck(1)->contains('DEMO - C1A'));

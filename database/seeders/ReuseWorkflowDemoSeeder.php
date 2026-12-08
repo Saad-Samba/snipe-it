@@ -698,15 +698,17 @@ class ReuseWorkflowDemoSeeder extends Seeder
     {
         $live = $this->upsertProject('DEMO - BCM', 'BCM', 'Primary live request project for the reuse-first demonstration.', $epl);
         $secondary = $this->upsertProject('DEMO - C1A', 'C1A', 'Secondary project for filters and follow-up demonstrations.', $epl);
+        $bdu = $this->upsertProject('DEMO - BDU', 'DEMO - BDU', 'Active project for the due-back demonstration.', $epl, false);
+        $vcu = $this->upsertProject('DEMO - VCU1', 'DEMO - VCU1', 'Active project for the in-use demonstration.', $epl, false);
 
         Project::withoutGlobalScopes()
             ->where('name', 'DEMO - Cross-Site Debug Bench Transfer')
             ->delete();
 
-        return compact('live', 'secondary');
+        return compact('live', 'secondary', 'bdu', 'vcu');
     }
 
-    private function upsertProject(string $name, string $legacyName, string $notes, User $creator): Project
+    private function upsertProject(string $name, string $legacyName, string $notes, User $creator, bool $isRfq = true): Project
     {
         $project = Project::withoutGlobalScopes()->where('name', $name)->first()
             ?? Project::withoutGlobalScopes()->where('name', $legacyName)->first()
@@ -716,8 +718,8 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'name' => $name,
             'notes' => $notes,
             'created_by' => $creator->id,
-            'is_rfq' => true,
-            'rfq_needed_by_date' => now()->addDays(30)->toDateString(),
+            'is_rfq' => $isRfq,
+            'rfq_needed_by_date' => $isRfq ? now()->addDays(30)->toDateString() : null,
         ])->save();
 
         return $project;
@@ -755,9 +757,9 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->upsertAsset('DEMO-RF-VN-001', 'VN1630A - Local allocation candidate', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, project: $projects['live']);
         $this->upsertAsset('DEMO-RF-VN-002', 'VN1630A - Rabat Systems', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
         $this->upsertAsset('DEMO-RF-VN-003', 'VN1630A - Rabat Software', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['embedded'], $admin, project: $projects['live']);
-        $this->upsertAsset('DEMO-RF-VN-004', 'VN1630A - Due Back Before Need', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(14)->toDateString(), $projects['live']);
+        $this->upsertAsset('DEMO-RF-VN-004', 'VN1630A - Due Back Before Need', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(14)->toDateString(), $projects['bdu']);
         $this->upsertAsset('DEMO-RF-VN-005', 'VN1630A - Reserved for Other RFQ', $models['network_interface'], $statuses['reserved'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(21)->toDateString(), $projects['secondary']);
-        $this->upsertAsset('DEMO-RF-VN-006', 'VN1630A - In Use', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], null, $projects['secondary']);
+        $this->upsertAsset('DEMO-RF-VN-006', 'VN1630A - In Use', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], null, $projects['vcu']);
         $this->upsertAsset('DEMO-RF-PCAN-001', 'PCAN-USB FD - Valls Hardware', $models['pcan_interface'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['validation'], $admin, project: $projects['live']);
 
         $this->upsertAsset('DEMO-RF-SCOPE-001', 'MDO3024 - Rabat Systems', $models['oscilloscope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
