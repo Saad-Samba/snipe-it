@@ -60,9 +60,6 @@ class RequestSourcingExportController extends Controller
                 $group = 'Unavailable';
             }
             $project = $asset->project?->name ?? (($asset->assigned_to || ($reservedStatus && (int) $asset->status_id === (int) $reservedStatus)) ? 'Project Missing' : 'No Project / RFQ');
-            if ($requesterExport && $asset->project_id && (int) $asset->project_id !== (int) $checkoutRequest->project_id) {
-                $project = 'Other projects / RFQs';
-            }
             $rows[$asset->id] = [$group, $project,
                 $model->reference_price === null ? null : (int) round((float) $model->reference_price * 100), $model->id, $model->name];
         }

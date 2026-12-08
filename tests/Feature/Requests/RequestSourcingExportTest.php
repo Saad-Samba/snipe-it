@@ -20,7 +20,7 @@ use Tests\TestCase;
 
 class RequestSourcingExportTest extends TestCase
 {
-    public function test_demo_export_includes_seeded_rfq_and_anonymized_other_projects(): void
+    public function test_demo_export_includes_seeded_project_and_rfq_names(): void
     {
         Notification::fake();
         Storage::fake('public');
@@ -42,10 +42,9 @@ class RequestSourcingExportTest extends TestCase
 
         $book = $this->workbook($this->actingAs($requester)->get(route('requests.submission-sourcing-export', $request)));
         $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
-        $this->assertSame(1, $rows->where(0, 'Due Back')->where(1, 'Other projects / RFQs')->sum(4));
-        $this->assertSame(1, $rows->where(0, 'In Use')->where(1, 'Other projects / RFQs')->sum(4));
-        $this->assertSame(1, $rows->where(0, 'Reserved for Other RFQs')->where(1, 'Other projects / RFQs')->sum(4));
-        $this->assertFalse($rows->pluck(1)->contains('DEMO - C1A'));
+        $this->assertSame(1, $rows->where(0, 'Due Back')->where(1, 'DEMO - BDU')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'In Use')->where(1, 'DEMO - VCU1')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'Reserved for Other RFQs')->where(1, 'DEMO - C1A')->sum(4));
         $this->assertFalse($rows->pluck(1)->contains('No Project / RFQ'));
         $this->assertFalse($rows->pluck(1)->contains('Project Missing'));
         $book->disconnectWorksheets();
@@ -273,7 +272,7 @@ class RequestSourcingExportTest extends TestCase
         $this->assertSame(1, $book->getActiveSheet()->getHighestRow());
         $book->disconnectWorksheets();
     }
-    public function test_requester_can_export_own_submission_without_asset_view_and_without_other_project_names(): void
+    public function test_requester_can_export_own_submission_with_project_names_without_asset_view(): void
     {
         $request = $this->seedRequest();
         $owner = User::where('username', 'le-qa-requester')->firstOrFail();
@@ -298,9 +297,9 @@ class RequestSourcingExportTest extends TestCase
         }
         $this->assertCount(3, $response->json('rows'));
         $this->getJson(route('api.assets.index', ['request_id' => $request->id, 'request_bucket' => 'assigned_candidates']))->assertForbidden();
-        $this->assertTrue($rows->pluck(1)->contains('Other projects / RFQs'));
-        $this->assertFalse($rows->pluck(1)->contains('Other Project'));
-        $this->assertFalse($rows->pluck(1)->contains('Other RFQ'));
+        $this->assertFalse($rows->pluck(1)->contains('Other projects / RFQs'));
+        $this->assertTrue($rows->pluck(1)->contains('Other Project'));
+        $this->assertTrue($rows->pluck(1)->contains('Other RFQ'));
         $this->assertTrue($rows->pluck(1)->contains('Request RFQ'));
         $book->disconnectWorksheets();
     }
