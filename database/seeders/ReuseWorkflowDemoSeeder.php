@@ -445,7 +445,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'network' => ['Demo Communication Interfaces', ['Bus protocols', 'Bus channels', 'Host interface']],
             'measurement' => ['Demo Oscilloscopes', ['Analog bandwidth', 'Analog channels', 'Maximum sample rate']],
             'embedded' => ['Demo Embedded Debugging', ['Device type', 'Host interface', 'Target interface']],
-            'power' => ['Demo DC Power Supplies', ['Output voltage', 'Output current', 'Maximum output power']],
+            'power' => ['Demo DC Power Supplies', ['Maximum output voltage (V)', 'Maximum output current (A)', 'Maximum output power (W)']],
         ] as $key => [$name, $fields]) {
             $fieldset = CustomFieldset::updateOrCreate(['name' => $name], ['created_by' => $admin->id]);
             $fieldset->fields()->sync($this->fieldPivotIds($fields, $admin));
@@ -459,12 +459,15 @@ class ReuseWorkflowDemoSeeder extends Seeder
     {
         $pivots = [];
         foreach ($names as $index => $name) {
+            $numericPowerField = in_array($name, ['Maximum output voltage (V)', 'Maximum output current (A)', 'Maximum output power (W)'], true);
             $field = CustomField::updateOrCreate(
                 ['name' => $name],
                 [
                     'element' => 'text',
-                    'format' => '',
-                    'help_text' => 'Governed technical attribute for the reuse workflow demo.',
+                    'format' => $numericPowerField ? 'NUMERIC' : '',
+                    'help_text' => $numericPowerField
+                        ? 'Maximum individual rating; voltage and current maxima may apply to different outputs and cannot necessarily be achieved simultaneously.'
+                        : 'Governed technical attribute for the reuse workflow demo.',
                     'show_in_requestable_list' => true,
                     'created_by' => $admin->id,
                 ]
@@ -519,8 +522,8 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'keysight_scope' => ['Analog bandwidth' => '70 MHz (base; upgradable)', 'Analog channels' => '4', 'Maximum sample rate' => '2 GSa/s (interleaved)'],
             'debug_probe' => ['Device type' => 'Debug probe', 'Host interface' => 'USB, Ethernet', 'Target interface' => 'JTAG, SWD'],
             'trace32_probe' => ['Device type' => 'PowerDebug base module', 'Host interface' => 'USB 3.x', 'Target interface' => 'Requires compatible TRACE32 debug probe'],
-            'power_supply' => ['Output voltage' => 'CH1: 0–6 V; CH2/CH3: 0–25 V', 'Output current' => 'CH1: 0–10 A; CH2/CH3: 0–2 A', 'Maximum output power' => '160 W'],
-            'ea_power_supply' => ['Output voltage' => '0–80 V', 'Output current' => '0–60 A', 'Maximum output power' => '1500 W'],
+            'power_supply' => ['Maximum output voltage (V)' => '25', 'Maximum output current (A)' => '10', 'Maximum output power (W)' => '160'],
+            'ea_power_supply' => ['Maximum output voltage (V)' => '80', 'Maximum output current (A)' => '60', 'Maximum output power (W)' => '1500'],
         ] as $modelKey => $values) {
             $fields = $models[$modelKey]->fieldset?->fields ?? collect();
             foreach ($values as $name => $value) {
