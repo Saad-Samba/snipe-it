@@ -18,6 +18,7 @@
                         data-cookie-id-table="racReceivedRequests"
                         data-id-table="racReceivedRequests"
                         data-side-pagination="client"
+                        data-advanced-search="false"
                         data-sort-order="desc"
                         data-sort-name="received_at"
                         id="racReceivedRequests"
