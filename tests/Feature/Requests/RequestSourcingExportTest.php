@@ -12,11 +12,36 @@ use App\Models\Project;
 use App\Models\Setting;
 use App\Models\Statuslabel;
 use App\Models\User;
+use Database\Seeders\ReuseWorkflowDemoSeeder;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class RequestSourcingExportTest extends TestCase
 {
+    public function test_demo_export_includes_seeded_rfq_and_anonymized_other_projects(): void
+    {
+        Notification::fake();
+        Storage::fake('public');
+        $this->seed(ReuseWorkflowDemoSeeder::class);
+        $requester = User::where('username', 'demo-REQUESTER')->firstOrFail();
+        $project = Project::where('name', 'DEMO - BCM')->firstOrFail();
+        $model = AssetModel::where('name', 'VN1630A')->firstOrFail();
+        $request = CheckoutRequest::factory()->forAssetModel()->create([
+            'user_id' => $requester->id, 'requestable_id' => $model->id,
+            'project_id' => $project->id, 'needed_by_date' => now()->addDays(30),
+        ]);
+
+        $book = $this->workbook($this->actingAs($requester)->get(route('requests.submission-sourcing-export', $request)));
+        $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
+        $this->assertSame(1, $rows->where(0, 'Due Back')->where(1, 'DEMO - BCM')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'In Use')->where(1, 'Other projects / RFQs')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'Reserved for Other RFQs')->where(1, 'Other projects / RFQs')->sum(4));
+        $this->assertFalse($rows->pluck(1)->contains('DEMO - C1A'));
+        $book->disconnectWorksheets();
+    }
+
     private function workbook($response)
     {
         $response->assertOk();
