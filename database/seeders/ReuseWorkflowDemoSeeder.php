@@ -19,6 +19,7 @@ use App\Models\Statuslabel;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class ReuseWorkflowDemoSeeder extends Seeder
 {
@@ -62,6 +63,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $manufacturers = $this->seedManufacturers();
         $models = $this->seedModels($categories, $manufacturers, $admin);
         $this->seedDemoSpecifications($models);
+        $this->seedDemoModelImages($models);
 
         $projects = $this->seedProjects($users['epl']);
         $this->seedRacAssignments($users, $companies, $disciplines, $admin);
@@ -529,6 +531,28 @@ class ReuseWorkflowDemoSeeder extends Seeder
                 $models[$modelKey]->defaultValues()->syncWithoutDetaching([
                     $field->id => ['default_value' => $value],
                 ]);
+            }
+        }
+    }
+
+    private function seedDemoModelImages(array $models): void
+    {
+        // These are illustrative category images, not photographs of the actual models.
+        foreach ([
+            'communication' => ['network_interface', 'pcan_interface'],
+            'oscilloscope' => ['oscilloscope', 'keysight_scope'],
+            'debugging' => ['debug_probe', 'trace32_probe'],
+            'power-supply' => ['power_supply', 'ea_power_supply'],
+        ] as $image => $modelKeys) {
+            $source = database_path('seeders/demo-model-images/'.$image.'.png');
+            $contents = file_get_contents($source);
+            $filename = 'demo-'.$image.'.png';
+            if ($contents === false || ! Storage::disk('public')->put(app('models_upload_path').$filename, $contents)) {
+                throw new \RuntimeException('Unable to install demo model image: '.$image);
+            }
+
+            foreach ($modelKeys as $modelKey) {
+                $models[$modelKey]->forceFill(['image' => $filename])->save();
             }
         }
     }
