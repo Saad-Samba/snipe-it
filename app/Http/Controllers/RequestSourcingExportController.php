@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\AssetModel;
 use App\Models\CheckoutRequest;
+use App\Models\CompanyableScope;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -20,7 +21,7 @@ class RequestSourcingExportController extends Controller
 
     public function submission(Request $request, CheckoutRequest $checkoutRequest)
     {
-        abort_unless($checkoutRequest->canViewAssignedCandidates($request->user()), 403);
+        abort_unless($checkoutRequest->canExportSubmissionSourcing($request->user()), 403);
         abort_if($checkoutRequest->canceled_at, 404);
         $lines = $checkoutRequest->submission_batch_id
             ? CheckoutRequest::where('user_id', $checkoutRequest->user_id)
@@ -29,16 +30,23 @@ class RequestSourcingExportController extends Controller
         return $this->download($request, $lines, true);
     }
 
-    private function modelRows(Request $request, CheckoutRequest $checkoutRequest, AssetModel $model): array
+    private function modelRows(Request $request, CheckoutRequest $checkoutRequest, AssetModel $model, bool $requesterExport): array
     {
         $reservedStatus = Setting::rfqReservedStatusId();
-        $available = $model->availableAssets()->visibleTo($request->user())->pluck('assets.id')->flip();
+        $scope = fn ($query) => $requesterExport
+            ? $query->withoutGlobalScope(CompanyableScope::class)
+            : $query->visibleTo($request->user());
+        $available = $scope($model->availableAssets())->pluck('assets.id')->flip();
         $dueBack = $checkoutRequest->needed_by_date
-            ? $model->dueBackAssetsByDate($checkoutRequest->needed_by_date->toDateString())->visibleTo($request->user())->pluck('assets.id')->flip()
+            ? $scope($model->dueBackAssetsByDate($checkoutRequest->needed_by_date->toDateString()))->pluck('assets.id')->flip()
             : collect();
-        $inUse = $checkoutRequest->assignedCandidatesQuery($request->user())->pluck('assets.id')->flip();
+        $inUseQuery = $checkoutRequest->assignedCandidatesQuery($request->user());
+        if ($requesterExport) {
+            $inUseQuery->withoutGlobalScope(CompanyableScope::class);
+        }
+        $inUse = $inUseQuery->pluck('assets.id')->flip();
         $rows = [];
-        foreach (Asset::visibleTo($request->user())->where('assets.model_id', $model->id)
+        foreach ($scope(Asset::query())->where('assets.model_id', $model->id)
             ->with('project')->orderBy('assets.id')->get() as $asset) {
             if ($reservedStatus && (int) $asset->status_id === (int) $reservedStatus) {
                 $group = ! $asset->project
@@ -54,7 +62,11 @@ class RequestSourcingExportController extends Controller
             } else {
                 $group = 'Unavailable';
             }
-            $rows[$asset->id] = [$group, $asset->project?->name ?? (($asset->assigned_to || ($reservedStatus && (int) $asset->status_id === (int) $reservedStatus)) ? 'Project Missing' : 'No Project / RFQ'),
+            $project = $asset->project?->name ?? (($asset->assigned_to || ($reservedStatus && (int) $asset->status_id === (int) $reservedStatus)) ? 'Project Missing' : 'No Project / RFQ');
+            if ($requesterExport && $asset->project_id && (int) $asset->project_id !== (int) $checkoutRequest->project_id) {
+                $project = 'Other projects / RFQs';
+            }
+            $rows[$asset->id] = [$group, $project,
                 $model->reference_price === null ? null : (int) round((float) $model->reference_price * 100), $model->id, $model->name];
         }
         return $rows;
@@ -64,8 +76,9 @@ class RequestSourcingExportController extends Controller
     {
         abort_if($lines->isEmpty(), 404);
         foreach ($lines as $line) {
-            abort_unless($line->canViewAssignedCandidates($request->user()), 403);
+            abort_unless($submission ? $line->canExportSubmissionSourcing($request->user()) : $line->canViewAssignedCandidates($request->user()), 403);
         }
+        $requesterExport = $submission && $lines->every(fn ($line) => (int) $line->user_id === (int) $request->user()->id && $request->user()->hasAccess('models.request'));
         $lines->each(fn ($line) => $line->load('project'));
         // A submission is one project/RFQ and deadline. Never silently classify legacy mixed-context lines against the first line.
         abort_if($lines->pluck('project_id')->unique()->count() > 1
@@ -74,7 +87,7 @@ class RequestSourcingExportController extends Controller
         $assets = [];
         foreach ($lines->groupBy('requestable_id') as $modelId => $modelLines) {
             $model = AssetModel::findOrFail($modelId);
-            foreach ($this->modelRows($request, $modelLines->first(), $model) as $assetId => $row) {
+            foreach ($this->modelRows($request, $modelLines->first(), $model, $requesterExport) as $assetId => $row) {
                 $assets[$assetId] = $row;
             }
         }
