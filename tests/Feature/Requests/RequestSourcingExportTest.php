@@ -5,6 +5,7 @@ namespace Tests\Feature\Requests;
 use App\Models\Asset;
 use App\Models\AssetModel;
 use App\Models\CheckoutRequest;
+use App\Models\Category;
 use App\Models\Company;
 use App\Models\Discipline;
 use App\Models\Project;
@@ -232,6 +233,7 @@ class RequestSourcingExportTest extends TestCase
         $request = $this->seedRequest();
         $owner = User::where('username', 'le-qa-requester')->firstOrFail();
         $owner->forceFill(['permissions' => json_encode(['models.request' => '1']), 'company_id' => $request->company_id])->save();
+        Category::factory()->forAssets()->create(['manager_id' => $owner->id]);
         $settings = Setting::getSettings();
         $settings->full_multiple_companies_support = 1;
         $settings->save();
@@ -243,6 +245,7 @@ class RequestSourcingExportTest extends TestCase
         $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
         $this->assertSame(18, $rows->sum(4));
         $this->assertSame(20800.0, (float) $rows->sum(2));
+        $this->assertSame(8, $rows->where(0, 'In Use')->sum(4));
         $this->assertTrue($rows->pluck(1)->contains('Other projects / RFQs'));
         $this->assertFalse($rows->pluck(1)->contains('Other Project'));
         $this->assertFalse($rows->pluck(1)->contains('Other RFQ'));
