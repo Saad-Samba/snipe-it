@@ -729,6 +729,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
             [$users['rac_valls_software'], $companies['valls'], $disciplines['embedded']],
             [$users['rac_rabat_hardware'], $companies['rabat'], $disciplines['validation']],
             [$users['rac_rabat_systems'], $companies['rabat'], $disciplines['power']],
+            [$users['rac_rabat_software'], $companies['rabat'], $disciplines['embedded']],
         ];
 
         foreach ($assignments as [$coordinator, $company, $discipline]) {
@@ -738,12 +739,6 @@ class ReuseWorkflowDemoSeeder extends Seeder
             );
         }
 
-        // Intentionally do not assign Rabat / SOFTWARE. The demo
-        // administrator can add demo-RAC-RABAT-SOFTWARE and reconcile the request.
-        RegionalAssetCoordinatorAssignment::withoutGlobalScopes()
-            ->where('company_id', $companies['rabat']->id)
-            ->where('discipline_id', $disciplines['embedded']->id)
-            ->delete();
     }
 
     private function seedAssets(
@@ -758,7 +753,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
     ): void {
         $this->upsertAsset('DEMO-RF-VN-001', 'VN1630A - Local allocation candidate', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin);
         $this->upsertAsset('DEMO-RF-VN-002', 'VN1630A - Rabat Systems', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
-        $this->upsertAsset('DEMO-RF-VN-003', 'VN1630A - Rabat Uncovered Software Scope', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['embedded'], $admin);
+        $this->upsertAsset('DEMO-RF-VN-003', 'VN1630A - Rabat Software', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['embedded'], $admin);
         $this->upsertAsset('DEMO-RF-VN-004', 'VN1630A - Due Back Before Need', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(14)->toDateString());
         $this->upsertAsset('DEMO-RF-VN-005', 'VN1630A - Reserved for Other RFQ', $models['network_interface'], $statuses['reserved'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(21)->toDateString(), $projects['secondary']);
         $this->upsertAsset('DEMO-RF-PCAN-001', 'PCAN-USB FD - Valls Hardware', $models['pcan_interface'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['validation'], $admin);
@@ -874,7 +869,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->command?->line('Valls RAC / HARDWARE: demo-RAC-VALLS-HARDWARE');
         $this->command?->line('Rabat RAC / HARDWARE: demo-RAC-RABAT-HARDWARE');
         $this->command?->line('Rabat RAC / SYSTEMS: demo-RAC-RABAT-SYSTEMS');
-        $this->command?->line('Rabat RAC / SOFTWARE (intentional gap; no assignment initially): demo-RAC-RABAT-SOFTWARE');
+        $this->command?->line('Rabat RAC / SOFTWARE: demo-RAC-RABAT-SOFTWARE');
         $this->command?->line('Basic requestor: demo-REQUESTOR');
         $this->command?->line('GSA / Administrator: demo-GSA');
         $this->command?->newLine();
@@ -888,10 +883,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->command?->line('Allocation: VN1630A, quantity 1 / HARDWARE; demo-RAC-RABAT-HARDWARE allocates DEMO-RF-VN-001.');
         $this->command?->line('Transfer: J-Link PRO, quantity 1 / SOFTWARE; demo-RAC-VALLS-SOFTWARE starts transfer of DEMO-RF-JLINK-001.');
         $this->command?->line('Unavailable after verification: E36313A, quantity 1 / SYSTEMS; demo-RAC-RABAT-SYSTEMS checks DEMO-RF-PSU-001, marks it Out for Repair, then records no more stock.');
-        $this->command?->line('Intentional routing gap: Rabat / SOFTWARE');
-        $this->command?->line('Gap alerts: enabled for demo-gsa@example.com');
-        $this->command?->line('Submitting the cart sends the initial RAC and routing-gap notifications.');
-        $this->command?->line('After assigning the missing Rabat / SOFTWARE RAC, reconcile with: php artisan snipeit:reconcile-rac-routing');
-        $this->command?->line('Expected initial routing: Rabat HARDWARE for allocation, Valls SOFTWARE for transfer, Rabat SYSTEMS for verification, plus a GSA alert for the Rabat / SOFTWARE gap.');
+        $this->command?->line('Submitting the cart sends the initial RAC notifications.');
+        $this->command?->line('Demo RAC assignments include Rabat HARDWARE, SYSTEMS and SOFTWARE, and Valls HARDWARE and SOFTWARE.');
     }
 }
