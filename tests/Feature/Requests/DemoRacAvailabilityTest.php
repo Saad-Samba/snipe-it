@@ -72,8 +72,8 @@ class DemoRacAvailabilityTest extends TestCase
 
         $this->actingAsForApi($hardware)->getJson($api)->assertOk()->assertJsonPath('total', 1)
             ->assertJsonPath('rows.0.id', $hardwareAsset->id);
-        $this->actingAsForApi($systems)->getJson($api)->assertOk()->assertJsonPath('total', 1)
-            ->assertJsonPath('rows.0.id', $systemsAsset->id);
+        $this->actingAsForApi($systems)->getJson($api)->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonFragment(['id' => $systemsAsset->id]);
         $this->actingAs($hardware, 'web')->post(route('hardware.bulkcheckout.store'), [
             'request_id' => $request->id, 'selected_assets' => [$systemsAsset->id],
             'checkout_to_type' => 'user', 'assigned_user' => $request->user_id,
@@ -102,6 +102,7 @@ class DemoRacAvailabilityTest extends TestCase
         $this->assertFalse($request->scopeAssetsToCoordinator(Asset::whereKey($crossPair->id), $hardware)->exists());
 
         $systemsAsset->update(['status_id' => Setting::rfqReservedStatusId()]);
+        Asset::where('asset_tag', 'DEMO-RF-VN-003')->update(['status_id' => Setting::rfqReservedStatusId()]);
         $this->actingAsForApi($systems)->getJson($api)->assertOk()->assertJsonPath('total', 0);
         $this->getJson(route('api.rac-requests.index'))->assertOk()->assertJsonPath('total', 1)
             ->assertJsonPath('rows.0.scoped_available_count', 0);

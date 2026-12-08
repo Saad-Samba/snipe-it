@@ -108,6 +108,10 @@ class DemoRacRoutingTest extends TestCase
             $this->assertSame(CheckoutRequest::RAC_ROUTING_ROUTED, $result->status, $modelName);
             $this->assertEmpty($result->unroutedScopes, $modelName);
             if ($modelName === 'VN1630A') {
+                $targets = $request->coordinatorTargets()->pluck('user_id')->all();
+                $this->assertNotContains($rabatSoftware->id, $targets);
+                $this->assertContains(User::where('username', 'demo-RAC-RABAT-HARDWARE')->firstOrFail()->id, $targets);
+                $this->assertContains(User::where('username', 'demo-RAC-RABAT-SYSTEMS')->firstOrFail()->id, $targets);
                 $this->actingAsForApi($requester)->getJson(route('api.requests.index'))
                     ->assertOk()->assertJsonPath('rows.0.assigned_candidates_count', 1)
                     ->assertJsonPath('rows.0.assigned_candidates_url', null);
