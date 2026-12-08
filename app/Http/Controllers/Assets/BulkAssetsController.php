@@ -11,6 +11,7 @@ use App\Models\Asset;
 use App\Models\AssetModel;
 use App\Models\Statuslabel;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AssetCheckinService;
 use App\View\Label;
 use Carbon\Carbon;
@@ -787,6 +788,13 @@ class BulkAssetsController extends Controller
 
         $do_not_change = ['' => trans('general.do_not_change')];
         $status_label_list = $do_not_change + Helper::deployableStatusLabelList();
+        $reservedStatusId = Setting::rfqReservedStatusId();
+        if ($requestContext?->project?->is_rfq && $reservedStatusId) {
+            $reservedStatus = Statuslabel::find($reservedStatusId);
+            if ($reservedStatus) {
+                $status_label_list[$reservedStatus->id] = $reservedStatus->name;
+            }
+        }
 
         return view('hardware/bulk-checkout', [
             'statusLabel_list' => $status_label_list,
@@ -796,7 +804,7 @@ class BulkAssetsController extends Controller
             'request_project_id' => $requestContext?->project_id ?? $request->input('project_id'),
             'request_assigned_user_id' => $requestContext?->user_id,
             'request_discipline_id' => $requestContext?->requested_discipline_id,
-            'request_status_id' => Setting::rfqReservedStatusId(),
+            'request_status_id' => $requestContext?->project?->is_rfq ? $reservedStatusId : null,
             'request_needed_by_date' => optional($requestContext?->needed_by_date)?->format('Y-m-d'),
         ]);
     }
@@ -874,6 +882,16 @@ class BulkAssetsController extends Controller
             $disciplineId = $request->filled('discipline_id')
                 ? $request->integer('discipline_id')
                 : $requestContext?->requested_discipline_id;
+
+            if ($requestContext?->project?->is_rfq
+                && $request->filled('status_id')
+                && (int) $request->input('status_id') === (int) Setting::rfqReservedStatusId()
+                && ((int) $projectId !== (int) $requestContext->project_id
+                    || ! ($target instanceof User)
+                    || (int) $target->id !== (int) $requestContext->user_id)) {
+                return redirect()->route('hardware.bulkcheckout.show', $redirectParameters)
+                    ->withInput()->withErrors(['status_id' => 'RFQ reservations must use the request’s project and requester.']);
+            }
 
             $errors = [];
             DB::transaction(function () use ($target, $admin, $checkout_at, $expected_checkin, &$errors, $assets, $request, $requestContext, $projectId, $disciplineId) { //NOTE: $errors is passsed by reference!
