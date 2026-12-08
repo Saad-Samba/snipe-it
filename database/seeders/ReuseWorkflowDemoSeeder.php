@@ -752,23 +752,23 @@ class ReuseWorkflowDemoSeeder extends Seeder
         array $projects,
         User $admin
     ): void {
-        $this->upsertAsset('DEMO-RF-VN-001', 'VN1630A - Local allocation candidate', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin);
-        $this->upsertAsset('DEMO-RF-VN-002', 'VN1630A - Rabat Systems', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
-        $this->upsertAsset('DEMO-RF-VN-003', 'VN1630A - Rabat Software', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['embedded'], $admin);
+        $this->upsertAsset('DEMO-RF-VN-001', 'VN1630A - Local allocation candidate', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-VN-002', 'VN1630A - Rabat Systems', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-VN-003', 'VN1630A - Rabat Software', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['embedded'], $admin, project: $projects['live']);
         $this->upsertAsset('DEMO-RF-VN-004', 'VN1630A - Due Back Before Need', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(14)->toDateString(), $projects['live']);
         $this->upsertAsset('DEMO-RF-VN-005', 'VN1630A - Reserved for Other RFQ', $models['network_interface'], $statuses['reserved'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(21)->toDateString(), $projects['secondary']);
         $this->upsertAsset('DEMO-RF-VN-006', 'VN1630A - In Use', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], null, $projects['secondary']);
-        $this->upsertAsset('DEMO-RF-PCAN-001', 'PCAN-USB FD - Valls Hardware', $models['pcan_interface'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['validation'], $admin);
+        $this->upsertAsset('DEMO-RF-PCAN-001', 'PCAN-USB FD - Valls Hardware', $models['pcan_interface'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['validation'], $admin, project: $projects['live']);
 
-        $this->upsertAsset('DEMO-RF-SCOPE-001', 'MDO3024 - Rabat Systems', $models['oscilloscope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
-        $this->upsertAsset('DEMO-RF-SCOPE-002', 'MDO3024 - Archived Control', $models['oscilloscope'], $statuses['archived'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
-        $this->upsertAsset('DEMO-RF-KEYSCOPE-001', 'DSOX1204G - Rabat Systems', $models['keysight_scope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
+        $this->upsertAsset('DEMO-RF-SCOPE-001', 'MDO3024 - Rabat Systems', $models['oscilloscope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-SCOPE-002', 'MDO3024 - Archived Control', $models['oscilloscope'], $statuses['archived'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-KEYSCOPE-001', 'DSOX1204G - Rabat Systems', $models['keysight_scope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
 
-        $this->upsertAsset('DEMO-RF-JLINK-001', 'J-Link PRO - Cross-site transfer candidate', $models['debug_probe'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['embedded'], $admin);
-        $this->upsertAsset('DEMO-RF-TRACE32-001', 'TRACE32 - Valls Software', $models['trace32_probe'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['embedded'], $admin);
-        $this->upsertAsset('DEMO-RF-PSU-001', 'E36313A - Verify before release', $models['power_supply'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
-        $this->upsertAsset('DEMO-RF-PSU-002', 'E36313A - Out for Repair Control', $models['power_supply'], $statuses['repair'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
-        $this->upsertAsset('DEMO-RF-EAPSU-001', 'EA-PS 9080-60 - Rabat Systems', $models['ea_power_supply'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
+        $this->upsertAsset('DEMO-RF-JLINK-001', 'J-Link PRO - Cross-site transfer candidate', $models['debug_probe'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['embedded'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-TRACE32-001', 'TRACE32 - Valls Software', $models['trace32_probe'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['embedded'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-PSU-001', 'E36313A - Verify before release', $models['power_supply'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-PSU-002', 'E36313A - Out for Repair Control', $models['power_supply'], $statuses['repair'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
+        $this->upsertAsset('DEMO-RF-EAPSU-001', 'EA-PS 9080-60 - Rabat Systems', $models['ea_power_supply'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin, project: $projects['live']);
     }
 
     private function removeLegacyPreparedWorkflowSubmission(): void

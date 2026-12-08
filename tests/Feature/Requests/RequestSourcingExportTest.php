@@ -25,6 +25,7 @@ class RequestSourcingExportTest extends TestCase
         Notification::fake();
         Storage::fake('public');
         $this->seed(ReuseWorkflowDemoSeeder::class);
+        $this->assertSame(0, Asset::where('asset_tag', 'like', 'DEMO-RF-%')->whereNull('project_id')->count());
         $requester = User::where('username', 'demo-REQUESTER')->firstOrFail();
         $project = Project::where('name', 'DEMO - BCM')->firstOrFail();
         $model = AssetModel::where('name', 'VN1630A')->firstOrFail();
@@ -39,6 +40,19 @@ class RequestSourcingExportTest extends TestCase
         $this->assertSame(1, $rows->where(0, 'In Use')->where(1, 'Other projects / RFQs')->sum(4));
         $this->assertSame(1, $rows->where(0, 'Reserved for Other RFQs')->where(1, 'Other projects / RFQs')->sum(4));
         $this->assertFalse($rows->pluck(1)->contains('DEMO - C1A'));
+        $this->assertFalse($rows->pluck(1)->contains('No Project / RFQ'));
+        $this->assertFalse($rows->pluck(1)->contains('Project Missing'));
+        $book->disconnectWorksheets();
+
+        $power = AssetModel::where('name', 'E36313A')->firstOrFail();
+        $powerRequest = CheckoutRequest::factory()->forAssetModel()->create([
+            'user_id' => $requester->id, 'requestable_id' => $power->id,
+            'project_id' => $project->id, 'needed_by_date' => now()->addDays(30),
+        ]);
+        $book = $this->workbook($this->get(route('requests.submission-sourcing-export', $powerRequest)));
+        $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
+        $this->assertNotEmpty($rows);
+        $this->assertEqualsCanonicalizing(['DEMO - BCM'], $rows->pluck(1)->unique()->values()->all());
         $book->disconnectWorksheets();
     }
 
