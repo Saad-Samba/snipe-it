@@ -8,6 +8,7 @@ use App\Models\CheckoutRequest;
 use App\Models\Company;
 use App\Models\Discipline;
 use App\Models\User;
+use App\Models\Project;
 use Database\Seeders\ReuseWorkflowDemoSeeder;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -39,10 +40,17 @@ class DemoRacRoutingTest extends TestCase
                 'requestable_type' => AssetModel::class,
                 'user_id' => $requester->id,
                 'company_id' => $rabat->id,
+                'project_id' => Project::where('name', 'DEMO - BCM')->firstOrFail()->id,
+                'needed_by_date' => now()->addDays(30)->toDateString(),
             ]);
             $result = ResolveCheckoutRequestCoordinatorsAction::run($request, false);
             $this->assertSame(CheckoutRequest::RAC_ROUTING_ROUTED, $result->status, $modelName);
             $this->assertEmpty($result->unroutedScopes, $modelName);
+            if ($modelName === 'VN1630A') {
+                $this->actingAsForApi($requester)->getJson(route('api.requests.index'))
+                    ->assertOk()->assertJsonPath('rows.0.assigned_candidates_count', 1)
+                    ->assertJsonPath('rows.0.assigned_candidates_url', null);
+            }
         }
     }
 }

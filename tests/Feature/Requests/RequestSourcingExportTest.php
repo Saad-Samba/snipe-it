@@ -246,6 +246,13 @@ class RequestSourcingExportTest extends TestCase
         $this->assertSame(18, $rows->sum(4));
         $this->assertSame(20800.0, (float) $rows->sum(2));
         $this->assertSame(8, $rows->where(0, 'In Use')->sum(4));
+        $response = $this->actingAsForApi($owner->fresh())->getJson(route('api.requests.index', ['submission_batch_id' => $request->submission_batch_id]))->assertOk();
+        foreach ($response->json('rows') as $line) {
+            $this->assertSame($rows->where(0, 'In Use')->where(3, $line['name'])->sum(4), $line['assigned_candidates_count']);
+            $this->assertNull($line['assigned_candidates_url']);
+        }
+        $this->assertCount(3, $response->json('rows'));
+        $this->getJson(route('api.assets.index', ['request_id' => $request->id, 'request_bucket' => 'assigned_candidates']))->assertForbidden();
         $this->assertTrue($rows->pluck(1)->contains('Other projects / RFQs'));
         $this->assertFalse($rows->pluck(1)->contains('Other Project'));
         $this->assertFalse($rows->pluck(1)->contains('Other RFQ'));

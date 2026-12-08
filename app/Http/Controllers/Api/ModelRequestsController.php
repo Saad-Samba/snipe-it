@@ -264,8 +264,8 @@ class ModelRequestsController extends Controller
                     ? Helper::formatCurrencyOutput((float) $checkoutRequest->reference_price_snapshot * (int) $checkoutRequest->quantity)
                     : null,
                 'reserved_count' => $checkoutRequest->reservedAssetsCount(),
-                'assigned_candidates_count' => $checkoutRequest->canViewAssignedCandidates($user)
-                    ? $checkoutRequest->assignedCandidatesQuery($user)->count()
+                'assigned_candidates_count' => $checkoutRequest->canExportSubmissionSourcing($user)
+                    ? $checkoutRequest->assignedCandidatesQuery($user, requesterAggregate: ! $checkoutRequest->canViewAssignedCandidates($user))->count()
                     : null,
                 'assigned_candidates_url' => $checkoutRequest->canViewAssignedCandidates($user)
                     ? route('hardware.index', ['request_id' => $checkoutRequest->id, 'request_bucket' => 'assigned_candidates'])

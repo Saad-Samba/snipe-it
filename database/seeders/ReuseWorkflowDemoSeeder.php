@@ -33,6 +33,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         'DEMO-RF-VN-003',
         'DEMO-RF-VN-004',
         'DEMO-RF-VN-005',
+        'DEMO-RF-VN-006',
         'DEMO-RF-PCAN-001',
         'DEMO-RF-SCOPE-001',
         'DEMO-RF-SCOPE-002',
@@ -756,6 +757,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->upsertAsset('DEMO-RF-VN-003', 'VN1630A - Rabat Software', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['embedded'], $admin);
         $this->upsertAsset('DEMO-RF-VN-004', 'VN1630A - Due Back Before Need', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(14)->toDateString());
         $this->upsertAsset('DEMO-RF-VN-005', 'VN1630A - Reserved for Other RFQ', $models['network_interface'], $statuses['reserved'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], now()->addDays(21)->toDateString(), $projects['secondary']);
+        $this->upsertAsset('DEMO-RF-VN-006', 'VN1630A - In Use', $models['network_interface'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['validation'], $admin, $users['engineer'], null, $projects['secondary']);
         $this->upsertAsset('DEMO-RF-PCAN-001', 'PCAN-USB FD - Valls Hardware', $models['pcan_interface'], $statuses['ready'], $companies['valls'], $locations['valls'], $disciplines['validation'], $admin);
 
         $this->upsertAsset('DEMO-RF-SCOPE-001', 'MDO3024 - Rabat Systems', $models['oscilloscope'], $statuses['ready'], $companies['rabat'], $locations['rabat'], $disciplines['power'], $admin);
@@ -876,6 +878,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
         $this->command?->line('No checkout requests are pre-created; submit the workflow live to trigger notifications.');
         $this->command?->line('RFQs: DEMO - BCM (primary), DEMO - C1A (other RFQ); Needed By is 30 days from seeding.');
         $this->command?->line('VN1630A: DEMO-RF-VN-004 is due back in 14 days; DEMO-RF-VN-005 is reserved for DEMO - C1A.');
+        $this->command?->line('VN1630A: DEMO-RF-VN-006 is in use without an expected return date.');
         $this->command?->line('Companies: Rabat, Valls, Pune');
         $this->command?->line('FMCS and FMCS location scoping: enabled');
         $this->command?->line('Destination: Rabat');

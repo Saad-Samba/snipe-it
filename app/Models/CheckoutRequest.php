@@ -188,11 +188,11 @@ class CheckoutRequest extends Model
                 && $user->hasAccess('models.request'));
     }
 
-    public function assignedCandidatesQuery(User $user, bool $otherProjectsOnly = false): Builder
+    public function assignedCandidatesQuery(User $user, bool $otherProjectsOnly = false, bool $requesterAggregate = false): Builder
     {
         $reservedStatusId = Setting::rfqReservedStatusId();
 
-        return Asset::visibleTo($user)
+        return ($requesterAggregate ? Asset::withoutGlobalScope(CompanyableScope::class) : Asset::visibleTo($user))
             ->whereNull('assets.deleted_at')
             ->where('assets.model_id', $this->requestable_id)
             ->whereNotNull('assets.assigned_to')

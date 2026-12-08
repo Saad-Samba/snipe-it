@@ -40,16 +40,7 @@ class RequestSourcingExportController extends Controller
         $dueBack = $checkoutRequest->needed_by_date
             ? $scope($model->dueBackAssetsByDate($checkoutRequest->needed_by_date->toDateString()))->pluck('assets.id')->flip()
             : collect();
-        $inUseQuery = $requesterExport
-            ? Asset::withoutGlobalScope(CompanyableScope::class)
-                ->where('assets.model_id', $model->id)
-                ->whereNotNull('assets.assigned_to')
-                ->whereHas('assetstatus', fn ($query) => $query->where('deployable', 1)->where('pending', 0)->where('archived', 0))
-                ->when($reservedStatus, fn ($query) => $query->where('assets.status_id', '!=', $reservedStatus))
-                ->when($checkoutRequest->needed_by_date, fn ($query) => $query->where(fn ($query) => $query
-                    ->whereNull('assets.expected_checkin')
-                    ->orWhereDate('assets.expected_checkin', '>', $checkoutRequest->needed_by_date)))
-            : $checkoutRequest->assignedCandidatesQuery($request->user());
+        $inUseQuery = $checkoutRequest->assignedCandidatesQuery($request->user(), requesterAggregate: $requesterExport);
         $inUse = $inUseQuery->pluck('assets.id')->flip();
         $rows = [];
         foreach ($scope(Asset::query())->where('assets.model_id', $model->id)
