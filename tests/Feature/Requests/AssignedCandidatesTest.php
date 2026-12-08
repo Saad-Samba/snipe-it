@@ -217,7 +217,10 @@ class AssignedCandidatesTest extends TestCase
             ->assertDontSee('id="assetsBulkEditToolbar"', false)
             ->assertDontSee('Mark no more reusable stock available');
         $this->get(route('hardware.index', ['request_id' => $request->id, 'request_bucket' => 'reusable_now']))
-            ->assertOk()->assertSee($url);
+            ->assertOk()->assertDontSee('aria-label="Request asset review"', false)
+            ->assertDontSee('>Due Back</a>', false)
+            ->assertSee('id="requestAssetActions"', false)
+            ->assertSee('Export Sourcing Breakdown');
         $columns = collect(json_decode(AssetPresenter::dataTableLayout(false, true), true))->keyBy('field');
         $this->assertFalse($columns->has('checkbox'));
         $this->assertFalse($columns->has('actions'));

@@ -96,37 +96,31 @@
 
           @include('partials.table-filter-context')
 
-          @if ($requestContext && $requestContext->canViewAssignedCandidates(auth()->user()))
-            <nav aria-label="Request asset review" style="margin-bottom:15px;">
-                <a class="btn btn-default" href="{{ route('hardware.index', ['request_id' => $requestContext->id, 'request_bucket' => 'reusable_now']) }}">Available Now</a>
-                <a class="btn btn-default" title="Assigned assets expected back on or before this request’s Needed By date; RFQ-reserved assets are excluded." href="{{ route('hardware.index', ['request_id' => $requestContext->id, 'request_bucket' => 'due_back']) }}">Due Back</a>
-                <a class="btn btn-default" href="{{ route('hardware.index', ['request_id' => $requestContext->id, 'request_bucket' => 'assigned_candidates']) }}">In Use ({{ $requestContext->assignedCandidatesQuery(auth()->user())->count() }})</a>
-            </nav>
-          @endif
-
+          <div id="requestAssetActions" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:100%;">
           @if (isset($requestContext) && $requestContext && $requestContext->canViewAssignedCandidates(auth()->user()))
-            <a class="btn btn-default" style="margin-bottom:15px;" href="{{ route('hardware.requests.sourcing-export', $requestContext) }}">
+            <a class="btn btn-primary" style="white-space:normal;" href="{{ route('hardware.requests.sourcing-export', $requestContext) }}">
                 <i class="fas fa-file-excel" aria-hidden="true"></i> Export Sourcing Breakdown
             </a>
             @if ($requestContext->submission_batch_id && auth()->user()->isSuperUser())
-                <a class="btn btn-default" style="margin-bottom:15px;" href="{{ route('requests.submission-sourcing-export', $requestContext) }}"><i class="fas fa-file-excel" aria-hidden="true"></i> Export Submission Sourcing</a>
+                <a class="btn btn-primary" style="white-space:normal;" href="{{ route('requests.submission-sourcing-export', $requestContext) }}"><i class="fas fa-file-excel" aria-hidden="true"></i> Export Submission Sourcing</a>
             @endif
           @endif
+
+          @if ($coordinatorTarget && ! $assignedCandidates && $requestContext->remainingAllocationQuantity() > 0 && $coordinatorTarget->resolvedStatus() !== \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK)
+              <form method="POST" action="{{ route('hardware.requests.coordinator-resolution', $requestContext) }}">
+                  @csrf
+                  <input type="hidden" name="resolution_status" value="{{ \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK }}">
+                  <input type="hidden" name="request_bucket" value="{{ request()->input('request_bucket', 'reusable_now') }}">
+                  <button type="submit" class="btn btn-default" style="white-space:normal;">Mark no more reusable stock available</button>
+              </form>
+          @endif
+          </div>
 
           @if ($assignedCandidates)
             <div class="alert alert-info">
                 <strong>In Use</strong>
                 <p>These matching assets require assessment and release confirmation. Inclusion does not confirm availability or authorize reassignment. Assets expected back by the needed-by date appear under Due Back instead.</p>
             </div>
-          @endif
-
-          @if ($coordinatorTarget && ! $assignedCandidates && $requestContext->remainingAllocationQuantity() > 0 && $coordinatorTarget->resolvedStatus() !== \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK)
-              <form method="POST" action="{{ route('hardware.requests.coordinator-resolution', $requestContext) }}" style="display:inline-block; margin-bottom:15px;">
-                  @csrf
-                  <input type="hidden" name="resolution_status" value="{{ \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK }}">
-                  <input type="hidden" name="request_bucket" value="{{ request()->input('request_bucket', 'reusable_now') }}">
-                  <button type="submit" class="btn btn-default">Mark no more reusable stock available</button>
-              </form>
           @endif
 
           <div class="row">
@@ -199,5 +193,22 @@
 
 @section('moar_scripts')
 @include('partials.bootstrap-table')
+@if ($requestContext)
+<script nonce="{{ csrf_token() }}">
+    $(function () {
+        var $table = $('table.snipe-table').first();
+        function placeRequestAssetActions() {
+            var $buttons = $table.closest('.bootstrap-table').find('.fixed-table-toolbar .columns');
+            var $actions = $('#requestAssetActions');
+            if ($buttons.length && $actions.children().length) {
+                $buttons.prepend($actions);
+                $actions.css({display: 'inline-flex', 'margin-right': '8px'});
+            }
+        }
+        $table.on('post-header.bs.table', placeRequestAssetActions);
+        placeRequestAssetActions();
+    });
+</script>
+@endif
 
 @stop
