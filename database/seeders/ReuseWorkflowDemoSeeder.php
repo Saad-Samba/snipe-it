@@ -438,44 +438,19 @@ class ReuseWorkflowDemoSeeder extends Seeder
 
     private function seedFieldsets(User $admin): array
     {
-        $network = CustomFieldset::updateOrCreate(
-            ['name' => 'Industrial Network Equipment'],
-            ['created_by' => $admin->id]
-        );
-        $automation = CustomFieldset::updateOrCreate(
-            ['name' => 'Automation and Control Equipment'],
-            ['created_by' => $admin->id]
-        );
-        $measurement = CustomFieldset::updateOrCreate(
-            ['name' => 'Demo Measurement Equipment'],
-            ['created_by' => $admin->id]
-        );
-        $measurement->fields()->sync($this->fieldPivotIds(['Device Type', 'Measurement Range'], $admin));
+        $fieldsets = [];
+        foreach ([
+            'network' => ['Demo Communication Interfaces', ['Bus protocols', 'Bus channels', 'Host interface']],
+            'measurement' => ['Demo Oscilloscopes', ['Analog bandwidth', 'Analog channels', 'Maximum sample rate']],
+            'embedded' => ['Demo Embedded Debugging', ['Device type', 'Host interface', 'Target interface']],
+            'power' => ['Demo DC Power Supplies', ['Output voltage', 'Output current', 'Maximum output power']],
+        ] as $key => [$name, $fields]) {
+            $fieldset = CustomFieldset::updateOrCreate(['name' => $name], ['created_by' => $admin->id]);
+            $fieldset->fields()->sync($this->fieldPivotIds($fields, $admin));
+            $fieldsets[$key] = $fieldset;
+        }
 
-        $network->fields()->sync($this->fieldPivotIds([
-            'Network Speed',
-            'Port Count',
-            'Media Type',
-            'Industrial Protocol',
-            'Management Type',
-            'IP Rating',
-            'Operating Voltage',
-            'Firmware Version',
-        ], $admin));
-
-        $automation->fields()->sync($this->fieldPivotIds([
-            'Device Type',
-            'Control Platform',
-            'Communication Protocol',
-            'Digital I/O Count',
-            'Analog I/O Count',
-            'Safety Rated',
-            'Safety Level',
-            'Firmware Version',
-            'Program Backup Location',
-        ], $admin));
-
-        return compact('network', 'automation', 'measurement');
+        return $fieldsets;
     }
 
     private function fieldPivotIds(array $names, User $admin): array
@@ -488,7 +463,7 @@ class ReuseWorkflowDemoSeeder extends Seeder
                     'element' => 'text',
                     'format' => '',
                     'help_text' => 'Governed technical attribute for the reuse workflow demo.',
-                    'show_in_requestable_list' => in_array($name, ['Industrial Protocol', 'Device Type', 'Communication Protocol', 'Measurement Range'], true),
+                    'show_in_requestable_list' => true,
                     'created_by' => $admin->id,
                 ]
             );
@@ -516,13 +491,13 @@ class ReuseWorkflowDemoSeeder extends Seeder
             'embedded' => $this->upsertCategory(
                 'Embedded Development Tools',
                 $users['afm_network'],
-                $fieldsets['automation'],
+                $fieldsets['embedded'],
                 $admin
             ),
             'power' => $this->upsertCategory(
                 'Power Electronics Lab Equipment',
                 $users['afm_lab'],
-                $fieldsets['automation'],
+                $fieldsets['power'],
                 $admin
             ),
         ];
@@ -530,16 +505,20 @@ class ReuseWorkflowDemoSeeder extends Seeder
 
     private function seedDemoSpecifications(array $models): void
     {
-        // Synthetic demonstration values, not manufacturer specifications.
+        // Base model specifications; installed options and hardware revisions may vary.
+        // Sources: vector.com/en/product/vn1600/ and peak-system.com/products/hardware/external-pc-interfaces/pcan-usb-fd/
+        // tek.com/en/datasheet/mixed-domain-oscilloscopes and keysight.com/us/en/product/DSOX1204G/
+        // kb.segger.com/J-Link_PRO and lauterbach.com/products/LA-3500
+        // go.keysight.com/us/en/assets/7018-05629/data-sheets/5992-2124.pdf and EA PS 9080-60 datasheets.
         foreach ([
-            'network_interface' => ['Industrial Protocol' => 'Demo CAN / LIN'],
-            'pcan_interface' => ['Industrial Protocol' => 'Demo CAN-FD'],
-            'oscilloscope' => ['Device Type' => 'Demo oscilloscope', 'Measurement Range' => 'Demo 200 MHz'],
-            'keysight_scope' => ['Device Type' => 'Demo oscilloscope', 'Measurement Range' => 'Demo 100 MHz'],
-            'debug_probe' => ['Device Type' => 'Demo debug probe', 'Communication Protocol' => 'Demo JTAG'],
-            'trace32_probe' => ['Device Type' => 'Demo trace probe', 'Communication Protocol' => 'Demo JTAG'],
-            'power_supply' => ['Device Type' => 'Demo power supply', 'Communication Protocol' => 'Demo LAN'],
-            'ea_power_supply' => ['Device Type' => 'Demo power supply', 'Communication Protocol' => 'Demo USB'],
+            'network_interface' => ['Bus protocols' => 'CAN, CAN FD, LIN (configuration dependent)', 'Bus channels' => 'Up to 4', 'Host interface' => 'USB'],
+            'pcan_interface' => ['Bus protocols' => 'CAN, CAN FD', 'Bus channels' => '1', 'Host interface' => 'USB-A'],
+            'oscilloscope' => ['Analog bandwidth' => '200 MHz', 'Analog channels' => '4', 'Maximum sample rate' => '2.5 GS/s'],
+            'keysight_scope' => ['Analog bandwidth' => '70 MHz (base; upgradable)', 'Analog channels' => '4', 'Maximum sample rate' => '2 GSa/s (interleaved)'],
+            'debug_probe' => ['Device type' => 'Debug probe', 'Host interface' => 'USB, Ethernet', 'Target interface' => 'JTAG, SWD'],
+            'trace32_probe' => ['Device type' => 'PowerDebug base module', 'Host interface' => 'USB 3.x', 'Target interface' => 'Requires compatible TRACE32 debug probe'],
+            'power_supply' => ['Output voltage' => 'CH1: 0–6 V; CH2/CH3: 0–25 V', 'Output current' => 'CH1: 0–10 A; CH2/CH3: 0–2 A', 'Maximum output power' => '160 W'],
+            'ea_power_supply' => ['Output voltage' => '0–80 V', 'Output current' => '0–60 A', 'Maximum output power' => '1500 W'],
         ] as $modelKey => $values) {
             $fields = $models[$modelKey]->fieldset?->fields ?? collect();
             foreach ($values as $name => $value) {
