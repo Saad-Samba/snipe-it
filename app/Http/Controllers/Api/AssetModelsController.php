@@ -524,8 +524,13 @@ class AssetModelsController extends Controller
             'models.manufacturer_id',
             'models.category_id',
             'models.require_serial',
-        ])->with('manufacturer', 'category')
-            ->managedBy(auth()->user());
+        ])->with('manufacturer', 'category');
+
+        // Asset registrars need to select existing models even when they do not
+        // manage the models' categories. Keep the ownership filter for other users.
+        if (! auth()->user()->can('create', Asset::class)) {
+            $assetmodels->managedBy(auth()->user());
+        }
 
         $settings = \App\Models\Setting::getSettings();
 
