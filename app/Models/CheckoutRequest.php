@@ -180,6 +180,14 @@ class CheckoutRequest extends Model
             && ($user->isSuperUser() || $this->canBeViewedBy($user));
     }
 
+    public function canExportSubmissionSourcing(User $user): bool
+    {
+        return $this->canViewAssignedCandidates($user)
+            || ($this->requestable_type === AssetModel::class
+                && (int) $this->user_id === (int) $user->id
+                && $user->hasAccess('models.request'));
+    }
+
     public function assignedCandidatesQuery(User $user, bool $otherProjectsOnly = false): Builder
     {
         $reservedStatusId = Setting::rfqReservedStatusId();

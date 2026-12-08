@@ -227,4 +227,39 @@ class RequestSourcingExportTest extends TestCase
         $this->assertSame(1, $book->getActiveSheet()->getHighestRow());
         $book->disconnectWorksheets();
     }
+    public function test_requester_can_export_own_submission_without_asset_view_and_without_other_project_names(): void
+    {
+        $request = $this->seedRequest();
+        $owner = User::where('username', 'le-qa-requester')->firstOrFail();
+        $owner->forceFill(['permissions' => json_encode(['models.request' => '1']), 'company_id' => $request->company_id])->save();
+        $settings = Setting::getSettings();
+        $settings->full_multiple_companies_support = 1;
+        $settings->save();
+        Setting::$_cache = $settings->fresh();
+
+        $this->actingAs($owner->fresh())->get(route('requests.index', ['submission_batch_id' => $request->submission_batch_id]))
+            ->assertOk()->assertSee('Export Submission Sourcing');
+        $book = $this->workbook($this->get(route('requests.submission-sourcing-export', $request)));
+        $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
+        $this->assertSame(18, $rows->sum(4));
+        $this->assertSame(20800.0, (float) $rows->sum(2));
+        $this->assertTrue($rows->pluck(1)->contains('Other projects / RFQs'));
+        $this->assertFalse($rows->pluck(1)->contains('Other Project'));
+        $this->assertFalse($rows->pluck(1)->contains('Other RFQ'));
+        $this->assertTrue($rows->pluck(1)->contains('Request RFQ'));
+        $book->disconnectWorksheets();
+    }
+
+    public function test_requester_export_requires_ownership_and_current_request_permission(): void
+    {
+        $request = $this->seedRequest();
+        $owner = User::where('username', 'le-qa-requester')->firstOrFail();
+        $other = User::where('username', 'le-qa-outsider')->firstOrFail();
+        $owner->forceFill(['permissions' => json_encode(['models.request' => '1'])])->save();
+        $other->forceFill(['permissions' => json_encode(['models.request' => '1'])])->save();
+        $this->actingAs($other)->get(route('requests.submission-sourcing-export', $request))->assertForbidden();
+        $owner->forceFill(['permissions' => '{}'])->save();
+        $this->actingAs($owner->fresh())->get(route('requests.submission-sourcing-export', $request))->assertForbidden();
+    }
+
 }
