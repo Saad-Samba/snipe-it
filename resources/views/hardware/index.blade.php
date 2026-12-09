@@ -106,14 +106,6 @@
             @endif
           @endif
 
-          @if ($coordinatorTarget && ! $assignedCandidates && $requestContext->remainingAllocationQuantity() > 0 && $coordinatorTarget->resolvedStatus() !== \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK)
-              <form method="POST" action="{{ route('hardware.requests.coordinator-resolution', $requestContext) }}">
-                  @csrf
-                  <input type="hidden" name="resolution_status" value="{{ \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK }}">
-                  <input type="hidden" name="request_bucket" value="{{ request()->input('request_bucket', 'reusable_now') }}">
-                  <button type="submit" class="btn btn-default" style="white-space:normal;">Mark no more reusable stock available</button>
-              </form>
-          @endif
           </div>
 
           @if ($assignedCandidates)
@@ -135,6 +127,15 @@
                         $requestTableCookieId .= '-assetsListingTable';
                     }
                 @endphp
+
+                @if ($coordinatorTarget && ! $assignedCandidates && $requestContext->remainingAllocationQuantity() > 0 && $coordinatorTarget->resolvedStatus() !== \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK)
+                    <form method="POST" action="{{ route('hardware.requests.coordinator-resolution', $requestContext) }}" style="margin-bottom:8px;">
+                        @csrf
+                        <input type="hidden" name="resolution_status" value="{{ \App\Models\CheckoutRequestCoordinator::RESOLUTION_COMPLETED_NO_STOCK }}">
+                        <input type="hidden" name="request_bucket" value="{{ request()->input('request_bucket', 'reusable_now') }}">
+                        <button type="submit" class="btn btn-default" style="white-space:normal;">Mark no more reusable stock available</button>
+                    </form>
+                @endif
 
                 @unless ($assignedCandidates)
                     @include('partials.asset-bulk-actions', ['status' => Request::get('status')])
