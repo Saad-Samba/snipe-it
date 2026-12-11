@@ -103,6 +103,38 @@ class UpdateAssetTest extends TestCase
         $this->assertEquals('2023-09-03 00:00:00', $updatedAsset->last_audit_date);
     }
 
+    public function testRejectsUpdateWhenUserLacksCompanyAssignmentUnderFullMultipleCompanySupport()
+    {
+        $this->settings->enableMultipleFullCompanySupport();
+
+        $asset = Asset::factory()->create();
+        $actor = User::factory()->editAssets()->create(['company_id' => null]);
+
+        $this->actingAsForApi($actor)
+            ->patchJson(route('api.assets.update', $asset->id), [
+                'name' => 'test',
+            ])
+            ->assertStatusMessageIs('error');
+
+        $asset->refresh();
+        $this->assertNotEquals('test', $asset->name);
+    }
+
+    public function testCompanyIsRequiredWhenUpdatingAsset()
+    {
+        $asset = Asset::factory()->create(['company_id' => null]);
+
+        $this->actingAsForApi(User::factory()->superuser()->editAssets()->create(['company_id' => null]))
+            ->patchJson(route('api.assets.update', $asset->id), [
+                'name' => 'test',
+            ])
+            ->assertStatusMessageIs('error')
+            ->assertJsonPath('messages.company_id.0', 'The site field is required.');
+
+        $asset->refresh();
+        $this->assertNotEquals('test', $asset->name);
+    }
+
     public function testUpdatesPeriodAsCommaSeparatorForPurchaseCost()
     {
         $this->settings->set([
@@ -361,13 +393,15 @@ class UpdateAssetTest extends TestCase
         $this->assertTrue($asset->location->is($location));
     }
 
-    public function testEncryptedCustomFieldCanBeUpdated()
+    public function testEncryptedCustomFieldIsNotUpdatedAsAnAssetSpecification()
     {
         $this->markIncompleteIfMySQL('Custom Fields tests do not work on MySQL');
 
         $field = CustomField::factory()->testEncrypted()->create();
         $asset = Asset::factory()->hasEncryptedCustomField($field)->create();
         $superuser = User::factory()->superuser()->create();
+        $asset->{$field->db_column_name()} = Crypt::encrypt('original encrypted value');
+        $asset->save();
 
         $this->actingAsForApi($superuser)
             ->patchJson(route('api.assets.update', $asset->id), [
@@ -377,10 +411,10 @@ class UpdateAssetTest extends TestCase
             ->assertOk();
 
         $asset->refresh();
-        $this->assertEquals('This is encrypted field', Crypt::decrypt($asset->{$field->db_column_name()}));
+        $this->assertEquals('original encrypted value', Crypt::decrypt($asset->{$field->db_column_name()}));
     }
 
-    public function testPermissionNeededToUpdateEncryptedField()
+    public function testEncryptedCustomFieldRemainsUnchangedForAssetEditors()
     {
         $this->markIncompleteIfMySQL('Custom Fields tests do not work on MySQL');
 
@@ -398,7 +432,7 @@ class UpdateAssetTest extends TestCase
             ])
             ->assertStatusMessageIs('success')
             ->assertOk()
-            ->assertMessagesAre('Asset updated successfully, but encrypted custom fields were not due to permissions');
+            ->assertMessagesAre('Asset updated successfully.');
 
         $asset->refresh();
         $this->assertEquals("encrypted value should not change", Crypt::decrypt($asset->{$field->db_column_name()}));

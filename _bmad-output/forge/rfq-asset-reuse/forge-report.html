@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RFQ asset reuse · Forge report</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1d2939;background:#f6f5f0}
+    *{box-sizing:border-box}body{margin:0}.page{max-width:920px;margin:0 auto;padding:48px 26px 70px}
+    .eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:.72rem;font-weight:800;color:#667085}
+    header{display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:2px solid #d8dfd8;padding-bottom:28px}
+    h1{font-size:clamp(2rem,5vw,3.3rem);line-height:1.06;letter-spacing:-.045em;margin:10px 0 14px}p{line-height:1.55}
+    .dek{font-size:1.08rem;color:#475467;max-width:640px;margin:0}
+    .stamp{flex:none;width:145px;height:145px;transform:rotate(-8deg)}
+    section{background:#fff;border:1px solid #dce2dd;border-radius:18px;padding:26px 30px;margin-top:24px;box-shadow:0 5px 20px #1d29390a}
+    h2{font-size:1.2rem;letter-spacing:-.02em;margin:0 0 14px}ul{padding-left:21px;margin:0}li{line-height:1.5;margin:10px 0}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}.callout{border-left:4px solid #26755b;padding-left:15px;color:#344054}
+    .meta{color:#667085;font-size:.84rem;margin-top:28px}.people{display:flex;flex-wrap:wrap;gap:9px}.person{background:#eef3ef;border-radius:999px;padding:8px 12px;font-size:.88rem}
+    @media(max-width:680px){header{align-items:flex-start}.stamp{width:104px;height:104px}.grid{grid-template-columns:1fr}.page{padding:30px 16px 50px}section{padding:22px}}
+  </style>
+</head>
+<body><main class="page">
+  <header><div><div class="eyebrow">BMad Forge Idea · 2 December 2026</div><h1>RFQ asset reuse</h1><p class="dek">A deployed asset can be assessed by RAC for early reuse, considered by several RFQs, and reserved for only one.</p></div>
+    <svg class="stamp" viewBox="0 0 160 160" role="img" aria-label="Hardened idea stamp"><circle cx="80" cy="80" r="70" fill="#e4f1e8" stroke="#26755b" stroke-width="5"/><circle cx="80" cy="80" r="60" fill="none" stroke="#26755b" stroke-width="2" stroke-dasharray="3 5"/><path d="M49 79l20 20 43-45" fill="none" stroke="#26755b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><text x="80" y="128" text-anchor="middle" fill="#195740" font-size="13" font-weight="800" letter-spacing="1">HARDENED</text></svg>
+  </header>
+  <section><h2>Decisions that survived scrutiny</h2><ul>
+    <li>RAC controls a separate, asset-level early-release signal based on its own assessment. Current-project approval is not required to show the signal.</li>
+    <li>The assessed asset contributes to each relevant RFQ's available-stock estimate. Each RFQ is a planning scenario, so these estimates cannot be added together as global inventory.</li>
+    <li>RAC explicitly nominates an asset for an RFQ. The asset can show several RFQs considering it. A reservation is exclusive to one RFQ.</li>
+    <li>A deployed asset may hold that future reservation. Release and check-in happen before physical handover; a reservation that cannot be fulfilled remains visible.</li>
+  </ul></section>
+  <div class="grid"><section><h2>Approaches set aside</h2><ul>
+    <li><strong>Expected return date alone:</strong> it may be a tentative placeholder and can hide assets releasable sooner.</li>
+    <li><strong>Automatic “considered” links:</strong> a model match does not prove RAC selected that particular asset for an RFQ.</li>
+    <li><strong>Check-in before reservation:</strong> it would block recording a future claim while the current project still holds the asset.</li>
+  </ul></section><section><h2>Open before specification</h2><ul>
+    <li>Define RFQ relevance, cross-Site visibility, and who can see competing RFQ names.</li>
+    <li>Decide when RAC's early-release assessment and RFQ nominations expire or are withdrawn.</li>
+    <li>Make assessed availability visibly distinct from physically ready stock, even though both count in RFQ planning.</li>
+    <li>Confirm behavior when a reservation cannot be fulfilled.</li>
+  </ul></section></div>
+  <section><h2>Why this direction holds</h2><p class="callout">The official branch already links “Reserved by Other Project” to an asset list, but it has no separate early-release assessment and no record of multiple RFQs deliberately considering one asset. The new signal and nominations answer those two gaps without changing what an expected check-in date means.</p></section>
+  <section><h2>Voices used to pressure-test it</h2><div class="people"><span class="person">📊 Mary · evidence and requirements</span><span class="person">📋 John · RFQ planning scenarios</span><span class="person">🏗️ Winston · date and reservation semantics</span><span class="person">🧰 Mina · hypothetical RAC operations voice</span></div></section>
+  <p class="meta">Source: request and decisions in the Forge session. Code baseline: fetched <code>origin/feature/reuse-workflow</code> at <code>c99b0f4261</code>. Product direction only; no implementation or deployment was performed.</p>
+</main></body></html>
