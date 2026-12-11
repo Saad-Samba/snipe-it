@@ -5,17 +5,62 @@ namespace Tests\Feature\Requests;
 use App\Models\Asset;
 use App\Models\AssetModel;
 use App\Models\CheckoutRequest;
+use App\Models\Category;
 use App\Models\Company;
 use App\Models\Discipline;
 use App\Models\Project;
 use App\Models\Setting;
 use App\Models\Statuslabel;
 use App\Models\User;
+use Database\Seeders\ReuseWorkflowDemoSeeder;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class RequestSourcingExportTest extends TestCase
 {
+    public function test_demo_export_includes_seeded_project_and_rfq_names(): void
+    {
+        Notification::fake();
+        Storage::fake('public');
+        $this->seed(ReuseWorkflowDemoSeeder::class);
+        $this->assertSame(0, Asset::where('asset_tag', 'like', 'DEMO-RF-%')->whereNull('project_id')->count());
+        $this->assertFalse((bool) Project::where('name', 'DEMO - BDU')->firstOrFail()->is_rfq);
+        $this->assertFalse((bool) Project::where('name', 'DEMO - VCU1')->firstOrFail()->is_rfq);
+        $this->assertTrue((bool) Project::where('name', 'DEMO - C1A')->firstOrFail()->is_rfq);
+        $this->assertSame('DEMO - BDU', Asset::where('asset_tag', 'DEMO-RF-VN-004')->firstOrFail()->project->name);
+        $this->assertSame('DEMO - VCU1', Asset::where('asset_tag', 'DEMO-RF-VN-006')->firstOrFail()->project->name);
+        $this->assertSame('DEMO - C1A', Asset::where('asset_tag', 'DEMO-RF-VN-005')->firstOrFail()->project->name);
+        $requester = User::where('username', 'demo-REQUESTER')->firstOrFail();
+        $project = Project::where('name', 'DEMO - BCM')->firstOrFail();
+        $model = AssetModel::where('name', 'VN1630A')->firstOrFail();
+        $request = CheckoutRequest::factory()->forAssetModel()->create([
+            'user_id' => $requester->id, 'requestable_id' => $model->id,
+            'project_id' => $project->id, 'needed_by_date' => now()->addDays(30),
+        ]);
+
+        $book = $this->workbook($this->actingAs($requester)->get(route('requests.submission-sourcing-export', $request)));
+        $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
+        $this->assertSame(1, $rows->where(0, 'Due Back')->where(1, 'DEMO - BDU')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'In Use')->where(1, 'DEMO - VCU1')->sum(4));
+        $this->assertSame(1, $rows->where(0, 'Reserved for Other RFQs')->where(1, 'DEMO - C1A')->sum(4));
+        $this->assertFalse($rows->pluck(1)->contains('No Project / RFQ'));
+        $this->assertFalse($rows->pluck(1)->contains('Project Missing'));
+        $book->disconnectWorksheets();
+
+        $power = AssetModel::where('name', 'E36313A')->firstOrFail();
+        $powerRequest = CheckoutRequest::factory()->forAssetModel()->create([
+            'user_id' => $requester->id, 'requestable_id' => $power->id,
+            'project_id' => $project->id, 'needed_by_date' => now()->addDays(30),
+        ]);
+        $book = $this->workbook($this->get(route('requests.submission-sourcing-export', $powerRequest)));
+        $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
+        $this->assertNotEmpty($rows);
+        $this->assertEqualsCanonicalizing(['DEMO - BCM'], $rows->pluck(1)->unique()->values()->all());
+        $book->disconnectWorksheets();
+    }
+
     private function workbook($response)
     {
         $response->assertOk();
@@ -227,4 +272,48 @@ class RequestSourcingExportTest extends TestCase
         $this->assertSame(1, $book->getActiveSheet()->getHighestRow());
         $book->disconnectWorksheets();
     }
+    public function test_requester_can_export_own_submission_with_project_names_without_asset_view(): void
+    {
+        $request = $this->seedRequest();
+        $owner = User::where('username', 'le-qa-requester')->firstOrFail();
+        $owner->forceFill(['permissions' => json_encode(['models.request' => '1']), 'company_id' => $request->company_id])->save();
+        Category::factory()->forAssets()->create(['manager_id' => $owner->id]);
+        $settings = Setting::getSettings();
+        $settings->full_multiple_companies_support = 1;
+        $settings->save();
+        Setting::$_cache = $settings->fresh();
+
+        $this->actingAs($owner->fresh())->get(route('requests.index', ['submission_batch_id' => $request->submission_batch_id]))
+            ->assertOk()->assertSee('Export Submission Sourcing');
+        $book = $this->workbook($this->get(route('requests.submission-sourcing-export', $request)));
+        $rows = collect(array_slice($book->getActiveSheet()->toArray(null, true, false), 1));
+        $this->assertSame(18, $rows->sum(4));
+        $this->assertSame(20800.0, (float) $rows->sum(2));
+        $this->assertSame(8, $rows->where(0, 'In Use')->sum(4));
+        $response = $this->actingAsForApi($owner->fresh())->getJson(route('api.requests.index', ['submission_batch_id' => $request->submission_batch_id]))->assertOk();
+        foreach ($response->json('rows') as $line) {
+            $this->assertSame($rows->where(0, 'In Use')->where(3, $line['name'])->sum(4), $line['assigned_candidates_count']);
+            $this->assertNull($line['assigned_candidates_url']);
+        }
+        $this->assertCount(3, $response->json('rows'));
+        $this->getJson(route('api.assets.index', ['request_id' => $request->id, 'request_bucket' => 'assigned_candidates']))->assertForbidden();
+        $this->assertFalse($rows->pluck(1)->contains('Other projects / RFQs'));
+        $this->assertTrue($rows->pluck(1)->contains('Other Project'));
+        $this->assertTrue($rows->pluck(1)->contains('Other RFQ'));
+        $this->assertTrue($rows->pluck(1)->contains('Request RFQ'));
+        $book->disconnectWorksheets();
+    }
+
+    public function test_requester_export_requires_ownership_and_current_request_permission(): void
+    {
+        $request = $this->seedRequest();
+        $owner = User::where('username', 'le-qa-requester')->firstOrFail();
+        $other = User::where('username', 'le-qa-outsider')->firstOrFail();
+        $owner->forceFill(['permissions' => json_encode(['models.request' => '1'])])->save();
+        $other->forceFill(['permissions' => json_encode(['models.request' => '1'])])->save();
+        $this->actingAs($other)->get(route('requests.submission-sourcing-export', $request))->assertForbidden();
+        $owner->forceFill(['permissions' => '{}'])->save();
+        $this->actingAs($owner->fresh())->get(route('requests.submission-sourcing-export', $request))->assertForbidden();
+    }
+
 }

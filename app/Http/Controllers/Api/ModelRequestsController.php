@@ -88,6 +88,11 @@ class ModelRequestsController extends Controller
                         ->implode(', '),
                     'qty' => (int) $checkoutRequest->quantity,
                     'remaining_quantity' => $checkoutRequest->remainingAllocationQuantity(),
+                    'scoped_available_count' => $canViewAssets
+                        ? ($user->isSuperUser()
+                            ? Asset::visibleTo($user)->RTD()->where('assets.model_id', $checkoutRequest->requestable_id)->count()
+                            : $checkoutRequest->scopeAssetsToCoordinator(Asset::visibleTo($user)->RTD()->where('assets.model_id', $checkoutRequest->requestable_id), $user)->count())
+                        : null,
                     'assigned_candidates_count' => $checkoutRequest->canViewAssignedCandidates($user)
                         ? $checkoutRequest->assignedCandidatesQuery($user)->count()
                         : null,
@@ -264,8 +269,8 @@ class ModelRequestsController extends Controller
                     ? Helper::formatCurrencyOutput((float) $checkoutRequest->reference_price_snapshot * (int) $checkoutRequest->quantity)
                     : null,
                 'reserved_count' => $checkoutRequest->reservedAssetsCount(),
-                'assigned_candidates_count' => $checkoutRequest->canViewAssignedCandidates($user)
-                    ? $checkoutRequest->assignedCandidatesQuery($user)->count()
+                'assigned_candidates_count' => $checkoutRequest->canExportSubmissionSourcing($user)
+                    ? $checkoutRequest->assignedCandidatesQuery($user, requesterAggregate: ! $checkoutRequest->canViewAssignedCandidates($user))->count()
                     : null,
                 'assigned_candidates_url' => $checkoutRequest->canViewAssignedCandidates($user)
                     ? route('hardware.index', ['request_id' => $checkoutRequest->id, 'request_bucket' => 'assigned_candidates'])
@@ -371,16 +376,23 @@ class ModelRequestsController extends Controller
                 $quantity = (int) $modelRequests->sum('quantity');
 
                 if ($firstRequest->requestable_type === AssetModel::class && $firstRequest->requestedItem instanceof AssetModel) {
-                    $neededByDate = $modelRequests
-                        ->pluck('needed_by_date')
-                        ->filter()
-                        ->map(fn ($date) => $date->format('Y-m-d'))
-                        ->sort()
-                        ->first();
-                    $estimate = EstimateAssetModelReuseAction::run($firstRequest->requestedItem, $quantity, $neededByDate);
-
-                    $summary['reusable_now'] += (int) $estimate['reusable_quantity'];
-                    $summary['shortfall'] += (int) $estimate['procurement_shortfall'];
+                    $allocatedIds = $modelRequests->flatMap(fn ($line) => $line->allocatedAssets()->pluck('assets.id')->take((int) $line->quantity))->unique()->values()->all();
+                    $estimate = EstimateAssetModelReuseAction::run($firstRequest->requestedItem, $quantity, null, $allocatedIds);
+                    $available = (int) $estimate['reusable_quantity'];
+                    $summary['reusable_now'] += $available;
+                    $dueUsed = 0;
+                    foreach ($modelRequests->sortBy(fn ($line) => $line->needed_by_date?->format('Y-m-d') ?? '') as $line) {
+                        $remaining = $line->remainingAllocationQuantity();
+                        $fromAvailable = min($remaining, $available);
+                        $available -= $fromAvailable;
+                        $remaining -= $fromAvailable;
+                        $dueCount = $line->needed_by_date
+                            ? (int) EstimateAssetModelReuseAction::run($firstRequest->requestedItem, $quantity, $line->needed_by_date->format('Y-m-d'), $allocatedIds)['due_back_before_needed_by_quantity']
+                            : 0;
+                        $fromDue = min($remaining, max($dueCount - $dueUsed, 0));
+                        $dueUsed += $fromDue;
+                        $summary['shortfall'] += $remaining - $fromDue;
+                    }
                 } else {
                     $lineSummary = CheckoutRequest::summarizeRequests($modelRequests);
                     $summary['reusable_now'] += (int) $lineSummary['reusable_now'];

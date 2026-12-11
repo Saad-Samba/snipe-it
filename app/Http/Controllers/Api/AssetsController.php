@@ -452,6 +452,10 @@ class AssetsController extends Controller
             switch ($request->input('request_bucket')) {
                 case 'reusable_now':
                     $assets->RTD();
+                    if (! $request->user()->isSuperUser()
+                        && $requestContext->coordinatorTargets()->where('user_id', $request->user()->id)->exists()) {
+                        $requestContext->scopeAssetsToCoordinator($assets, $request->user());
+                    }
                     if ($requestContext->company_id) {
                         $assets->orderByRaw('CASE WHEN assets.company_id = ? THEN 0 ELSE 1 END ASC', [
                             $requestContext->company_id,

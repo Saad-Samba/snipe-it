@@ -180,11 +180,19 @@ class CheckoutRequest extends Model
             && ($user->isSuperUser() || $this->canBeViewedBy($user));
     }
 
-    public function assignedCandidatesQuery(User $user, bool $otherProjectsOnly = false): Builder
+    public function canExportSubmissionSourcing(User $user): bool
+    {
+        return $this->canViewAssignedCandidates($user)
+            || ($this->requestable_type === AssetModel::class
+                && (int) $this->user_id === (int) $user->id
+                && $user->hasAccess('models.request'));
+    }
+
+    public function assignedCandidatesQuery(User $user, bool $otherProjectsOnly = false, bool $requesterAggregate = false): Builder
     {
         $reservedStatusId = Setting::rfqReservedStatusId();
 
-        return Asset::visibleTo($user)
+        return ($requesterAggregate ? Asset::withoutGlobalScope(CompanyableScope::class) : Asset::visibleTo($user))
             ->whereNull('assets.deleted_at')
             ->where('assets.model_id', $this->requestable_id)
             ->whereNotNull('assets.assigned_to')
@@ -266,15 +274,35 @@ class CheckoutRequest extends Model
         $this->forceFill(['alternative_follow_up_notified_at' => null]);
     }
 
-    public function suggestedReusableAssetIds(): array
+    public function scopeAssetsToCoordinator(Builder $query, User $user): Builder
+    {
+        $targets = $this->coordinatorTargets()->where('user_id', $user->id)->get(['company_id', 'discipline_id']);
+
+        return $query->where(function (Builder $query) use ($targets) {
+            if ($targets->isEmpty()) {
+                $query->whereRaw('1 = 0');
+            }
+            foreach ($targets as $target) {
+                $query->orWhere(fn (Builder $scope) => $scope
+                    ->where('assets.company_id', $target->company_id)
+                    ->where('assets.discipline_id', $target->discipline_id));
+            }
+        });
+    }
+
+    public function suggestedReusableAssetIds(?User $user = null): array
     {
         if ($this->requestable_type !== AssetModel::class || ! $this->requestable_id) {
             return [];
         }
 
-        return Asset::query()
+        $query = Asset::query()
             ->RTD()
-            ->where('model_id', $this->requestable_id)
+            ->where('model_id', $this->requestable_id);
+        if ($user && ! $user->isSuperUser() && $this->coordinatorTargets()->where('user_id', $user->id)->exists()) {
+            $this->scopeAssetsToCoordinator($query, $user);
+        }
+        return $query
             ->orderBy('assets.id')
             ->limit(max($this->remainingAllocationQuantity(), 0))
             ->pluck('assets.id')
@@ -373,20 +401,23 @@ class CheckoutRequest extends Model
         $model = $this->requestedItem()->first();
 
         if (! $model) {
+            $remaining = max((int) $this->quantity - $this->allocatedQuantity(), 0);
             return $this->liveRequestMetricsCache = [
                 'reusable_quantity' => 0,
                 'due_back_before_needed_by_quantity' => 0,
-                'procurement_shortfall' => (int) $this->quantity,
+                'procurement_shortfall' => $remaining,
                 'estimated_savings' => 0.0,
                 'reference_price' => $this->reference_price_snapshot !== null ? (float) $this->reference_price_snapshot : 0.0,
-                'amount_to_buy' => round(((float) ($this->reference_price_snapshot ?? 0)) * ((int) $this->quantity), 2),
+                'amount_to_buy' => round(((float) ($this->reference_price_snapshot ?? 0)) * $remaining, 2),
             ];
         }
 
+        $allocatedIds = $this->allocatedAssets()->pluck('assets.id')->all();
         $estimate = EstimateAssetModelReuseAction::run(
             $model,
             (int) $this->quantity,
-            optional($this->needed_by_date)?->format('Y-m-d')
+            optional($this->needed_by_date)?->format('Y-m-d'),
+            $allocatedIds
         );
 
         $referencePrice = $this->reference_price_snapshot !== null
@@ -394,8 +425,8 @@ class CheckoutRequest extends Model
             : (float) ($estimate['reference_price_snapshot'] ?? 0);
         $reusableQuantity = (int) ($estimate['reusable_quantity'] ?? 0);
         $dueBackQuantity = (int) ($estimate['due_back_before_needed_by_quantity'] ?? 0);
-        $coverableQuantity = min((int) $this->quantity, $reusableQuantity + $dueBackQuantity);
-        $shortfall = max((int) $this->quantity - ($reusableQuantity + $dueBackQuantity), 0);
+        $coverableQuantity = min((int) $this->quantity, count($allocatedIds) + $reusableQuantity + $dueBackQuantity);
+        $shortfall = max((int) $this->quantity - $coverableQuantity, 0);
 
         return $this->liveRequestMetricsCache = [
             'reusable_quantity' => $reusableQuantity,

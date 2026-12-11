@@ -18,6 +18,7 @@
                         data-cookie-id-table="racReceivedRequests"
                         data-id-table="racReceivedRequests"
                         data-side-pagination="client"
+                        data-advanced-search="false"
                         data-sort-order="desc"
                         data-sort-name="received_at"
                         id="racReceivedRequests"
@@ -37,6 +38,7 @@
                             <th data-field="destination_discipline" data-sortable="true">Destination Discipline <x-new-feature-label /></th>
                             <th data-field="inventory_disciplines" data-sortable="true">Inventory Discipline(s) <x-new-feature-label /></th>
                             <th data-field="qty" data-sortable="true">Requested Qty</th>
+                            <th data-field="scoped_available_count" data-sortable="true" title="Currently reusable assets in your routed sites and inventory disciplines.">Available in Your Scope</th>
                             <th data-field="assigned_candidates_count" data-sortable="false" data-formatter="requestAssignedCandidatesFormatter" title="Matching assets currently assigned, including assets with missing project links. Release confirmation is required; excludes assets due back by the needed date.">In Use</th>
                             <th data-field="remaining_quantity" data-sortable="true">Remaining</th>
                             <th data-field="needed_by_date" data-sortable="true" data-sorter="dateObjectSorter" data-formatter="dateDisplayFormatter">Needed By</th>
