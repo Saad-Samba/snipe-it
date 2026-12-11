@@ -3,6 +3,7 @@
 .env
 .env.worktree
 .env.testing
+/_bmad/config.user.toml
 phpstan.neon
 .idea
 /bin/
