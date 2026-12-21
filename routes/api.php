@@ -38,6 +38,11 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'api-throttle:api']], fu
             [Api\RegionalAssetCoordinatorsController::class, 'index']
         )->name('api.regional-asset-coordinators.index');
 
+        Route::get(
+            'asset-function-managers',
+            [Api\RegionalAssetCoordinatorsController::class, 'assetFunctionManagers']
+        )->name('api.asset-function-managers.index');
+
         Route::get('requests',
             [
                 Api\ModelRequestsController::class,

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Transformers\RegionalAssetCoordinatorsTransformer;
+use App\Models\Category;
 use App\Models\RegionalAssetCoordinatorAssignment;
 use Illuminate\Http\Request;
 
@@ -80,5 +81,64 @@ class RegionalAssetCoordinatorsController extends Controller
         $assignments = $assignments->skip($offset)->take($limit)->get();
 
         return (new RegionalAssetCoordinatorsTransformer)->transformAssignments($assignments, $total);
+    }
+
+    /**
+     * Asset Function Managers: one row per non-deleted asset category with an
+     * active manager. Deliberately reads categories.manager_id directly instead
+     * of Category::scopeManagedBy(), which treats admins as managers.
+     */
+    public function assetFunctionManagers(Request $request): array
+    {
+        $sortColumns = [
+            'manager' => 'users.display_name',
+            'category' => 'categories.name',
+            'email' => 'users.email',
+            'phone' => 'users.phone',
+        ];
+
+        $categories = Category::query()
+            ->join('users', 'users.id', '=', 'categories.manager_id')
+            ->where('categories.category_type', 'asset')
+            ->where('users.activated', 1)
+            ->whereNull('users.deleted_at')
+            ->select([
+                'categories.id',
+                'categories.name as category',
+                'users.first_name',
+                'users.last_name',
+                'users.display_name',
+                'users.username',
+                'users.email',
+                'users.phone',
+            ]);
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+
+            $categories->where(function ($query) use ($search) {
+                $query
+                    ->where('users.display_name', 'LIKE', '%'.$search.'%')
+                    ->orWhere('users.first_name', 'LIKE', '%'.$search.'%')
+                    ->orWhere('users.last_name', 'LIKE', '%'.$search.'%')
+                    ->orWhere('users.email', 'LIKE', '%'.$search.'%')
+                    ->orWhere('categories.name', 'LIKE', '%'.$search.'%');
+            });
+        }
+
+        $total = $categories->count();
+        $offset = ($request->input('offset') > $total) ? $total : app('api_offset_value');
+        $order = $request->input('order') === 'desc' ? 'desc' : 'asc';
+        $sort = array_key_exists((string) $request->input('sort'), $sortColumns)
+            ? $request->input('sort')
+            : 'category';
+
+        $categories->orderBy($sortColumns[$sort], $order)->orderBy('categories.name', 'asc');
+
+        // toBase() keeps the soft-delete scope but returns plain rows, so the
+        // joined users.display_name is not shadowed by SnipeModel's accessor.
+        $rows = $categories->skip($offset)->take(app('api_limit_value'))->toBase()->get();
+
+        return (new RegionalAssetCoordinatorsTransformer)->transformAssetFunctionManagers($rows, $total);
     }
 }

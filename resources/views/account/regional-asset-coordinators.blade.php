@@ -48,6 +48,45 @@
                     </div>
                 </div>
             </div>
+
+            <div class="box box-default">
+                <div class="box-header with-border">
+                    <h2 class="box-title">
+                        {{ trans('general.asset_function_managers') }}
+                        <x-new-feature-label />
+                    </h2>
+                </div>
+                <div class="box-body">
+                    <div class="table-responsive">
+                        <table
+                                data-cookie-id-table="assetFunctionManagersTable"
+                                data-addr-prefix="afm_"
+                                data-side-pagination="server"
+                                data-sort-name="category"
+                                data-sort-order="asc"
+                                id="assetFunctionManagersTable"
+                                class="table table-striped snipe-table"
+                                data-url="{{ route('api.asset-function-managers.index') }}">
+                            <thead>
+                                <tr>
+                                    <th data-field="manager" data-sortable="true">
+                                        {{ trans('admin/users/table.manager') }}
+                                    </th>
+                                    <th data-field="category" data-sortable="true">
+                                        {{ trans('general.category') }}
+                                    </th>
+                                    <th data-field="email" data-sortable="true" data-formatter="emailFormatter">
+                                        {{ trans('general.email') }}
+                                    </th>
+                                    <th data-field="phone" data-sortable="true" data-formatter="phoneFormatter">
+                                        {{ trans('general.phone') }}
+                                    </th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 @stop
