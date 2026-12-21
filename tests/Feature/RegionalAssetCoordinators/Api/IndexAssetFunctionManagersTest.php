@@ -120,4 +120,44 @@ class IndexAssetFunctionManagersTest extends TestCase
             ->assertJsonPath('rows.0.category', 'Access Points')
             ->assertJsonPath('rows.1.category', 'Zebra Printers');
     }
+
+    public function test_search_matches_full_name_of_manager_without_display_name(): void
+    {
+        $manager = User::factory()->create(['first_name' => 'Alice', 'last_name' => 'Smith', 'display_name' => null]);
+        Category::factory()->create(['name' => 'Scopes', 'manager_id' => $manager->id]);
+
+        $this->actingAsForApi(User::factory()->create())
+            ->getJson(route('api.asset-function-managers.index', ['search' => 'Alice Smith']))
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('rows.0.manager', 'Alice Smith');
+    }
+
+    public function test_manager_sort_uses_the_displayed_name(): void
+    {
+        $zara = User::factory()->create(['first_name' => 'Zara', 'last_name' => 'Alami', 'display_name' => null]);
+        $mona = User::factory()->create(['first_name' => 'Unused', 'last_name' => 'Unused', 'display_name' => 'Mona']);
+        $adam = User::factory()->create(['first_name' => 'Adam', 'last_name' => 'Zidane', 'display_name' => null]);
+
+        // Category names run opposite to the manager names, so a sort that
+        // falls through to the category tiebreaker would fail.
+        Category::factory()->create(['name' => 'A Category', 'manager_id' => $zara->id]);
+        Category::factory()->create(['name' => 'B Category', 'manager_id' => $mona->id]);
+        Category::factory()->create(['name' => 'C Category', 'manager_id' => $adam->id]);
+
+        $viewer = User::factory()->create();
+
+        $this->actingAsForApi($viewer)
+            ->getJson(route('api.asset-function-managers.index', ['sort' => 'manager', 'order' => 'asc']))
+            ->assertOk()
+            ->assertJsonPath('rows.0.manager', 'Adam Zidane')
+            ->assertJsonPath('rows.1.manager', 'Mona')
+            ->assertJsonPath('rows.2.manager', 'Zara Alami');
+
+        $this->actingAsForApi($viewer)
+            ->getJson(route('api.asset-function-managers.index', ['sort' => 'manager', 'order' => 'desc']))
+            ->assertOk()
+            ->assertJsonPath('rows.0.manager', 'Zara Alami')
+            ->assertJsonPath('rows.2.manager', 'Adam Zidane');
+    }
 }

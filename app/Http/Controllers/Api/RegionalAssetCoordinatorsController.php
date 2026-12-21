@@ -7,6 +7,7 @@ use App\Http\Transformers\RegionalAssetCoordinatorsTransformer;
 use App\Models\Category;
 use App\Models\RegionalAssetCoordinatorAssignment;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class RegionalAssetCoordinatorsController extends Controller
 {
@@ -90,11 +91,17 @@ class RegionalAssetCoordinatorsController extends Controller
      */
     public function assetFunctionManagers(Request $request): array
     {
+        // Sort managers by the name the table shows: display name, else first
+        // and last name, else username (see RegionalAssetCoordinatorsTransformer::name()).
+        $users = DB::getTablePrefix().'users';
         $sortColumns = [
-            'manager' => 'users.display_name',
-            'category' => 'categories.name',
-            'email' => 'users.email',
-            'phone' => 'users.phone',
+            'manager' => [
+                DB::raw("COALESCE(NULLIF({$users}.display_name, ''), NULLIF({$users}.first_name, ''), NULLIF({$users}.last_name, ''), {$users}.username)"),
+                'users.last_name',
+            ],
+            'category' => ['categories.name'],
+            'email' => ['users.email'],
+            'phone' => ['users.phone'],
         ];
 
         $categories = Category::query()
@@ -121,6 +128,7 @@ class RegionalAssetCoordinatorsController extends Controller
                     ->where('users.display_name', 'LIKE', '%'.$search.'%')
                     ->orWhere('users.first_name', 'LIKE', '%'.$search.'%')
                     ->orWhere('users.last_name', 'LIKE', '%'.$search.'%')
+                    ->orWhereMultipleColumns(['users.first_name', 'users.last_name'], $search)
                     ->orWhere('users.email', 'LIKE', '%'.$search.'%')
                     ->orWhere('categories.name', 'LIKE', '%'.$search.'%');
             });
@@ -133,7 +141,10 @@ class RegionalAssetCoordinatorsController extends Controller
             ? $request->input('sort')
             : 'category';
 
-        $categories->orderBy($sortColumns[$sort], $order)->orderBy('categories.name', 'asc');
+        foreach ($sortColumns[$sort] as $column) {
+            $categories->orderBy($column, $order);
+        }
+        $categories->orderBy('categories.name', 'asc');
 
         // toBase() keeps the soft-delete scope but returns plain rows, so the
         // joined users.display_name is not shadowed by SnipeModel's accessor.
