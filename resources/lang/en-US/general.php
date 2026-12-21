@@ -267,7 +267,7 @@ return [
     'quickscan_checkin'  	=> 'Quick Scan Return',
     'quickscan_checkin_status'  	=> 'Return Status',
     'regional_asset_coordinators' => 'Asset Regional Coordinators',
-    'asset_function_managers' => 'Asset Function Managers (AFMs)',
+    'asset_category_managers' => 'Asset Category Managers (AFMs)',
     'ready_to_deploy'		=> 'Ready to Deploy',
     'recent_activity'		=> 'Recent Activity',
     'remaining'             => 'Remaining',

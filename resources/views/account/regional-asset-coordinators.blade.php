@@ -52,21 +52,21 @@
             <div class="box box-default">
                 <div class="box-header with-border">
                     <h2 class="box-title">
-                        {{ trans('general.asset_function_managers') }}
+                        {{ trans('general.asset_category_managers') }}
                         <x-new-feature-label />
                     </h2>
                 </div>
                 <div class="box-body">
                     <div class="table-responsive">
                         <table
-                                data-cookie-id-table="assetFunctionManagersTable"
+                                data-cookie-id-table="assetCategoryManagersTable"
                                 data-addr-prefix="afm_"
                                 data-side-pagination="server"
                                 data-sort-name="category"
                                 data-sort-order="asc"
-                                id="assetFunctionManagersTable"
+                                id="assetCategoryManagersTable"
                                 class="table table-striped snipe-table"
-                                data-url="{{ route('api.asset-function-managers.index') }}">
+                                data-url="{{ route('api.asset-category-managers.index') }}">
                             <thead>
                                 <tr>
                                     <th data-field="manager" data-sortable="true">

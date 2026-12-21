@@ -7,13 +7,13 @@ use App\Models\Company;
 use App\Models\User;
 use Tests\TestCase;
 
-class IndexAssetFunctionManagersTest extends TestCase
+class IndexAssetCategoryManagersTest extends TestCase
 {
     public function test_authentication_is_required(): void
     {
         User::factory()->create();
 
-        $this->getJson(route('api.asset-function-managers.index'))
+        $this->getJson(route('api.asset-category-managers.index'))
             ->assertUnauthorized();
     }
 
@@ -22,7 +22,7 @@ class IndexAssetFunctionManagersTest extends TestCase
         $manager = User::factory()->create([
             'first_name' => 'Function',
             'last_name' => 'Manager',
-            'display_name' => 'Function Manager',
+            'display_name' => 'Category Manager',
             'email' => 'afm@example.com',
             'phone' => '+212600000000',
         ]);
@@ -30,10 +30,10 @@ class IndexAssetFunctionManagersTest extends TestCase
         Category::factory()->create(['name' => 'Laptops', 'manager_id' => $manager->id]);
 
         $this->actingAsForApi(User::factory()->create())
-            ->getJson(route('api.asset-function-managers.index'))
+            ->getJson(route('api.asset-category-managers.index'))
             ->assertOk()
             ->assertJsonPath('total', 1)
-            ->assertJsonPath('rows.0.manager', 'Function Manager')
+            ->assertJsonPath('rows.0.manager', 'Category Manager')
             ->assertJsonPath('rows.0.category', 'Laptops')
             ->assertJsonPath('rows.0.email', 'afm@example.com')
             ->assertJsonPath('rows.0.phone', '+212600000000')
@@ -58,7 +58,7 @@ class IndexAssetFunctionManagersTest extends TestCase
         $deleted->delete();
 
         $this->actingAsForApi(User::factory()->create())
-            ->getJson(route('api.asset-function-managers.index'))
+            ->getJson(route('api.asset-category-managers.index'))
             ->assertOk()
             ->assertJsonPath('total', 1)
             ->assertJsonPath('rows.0.manager', 'Listed AFM')
@@ -78,7 +78,7 @@ class IndexAssetFunctionManagersTest extends TestCase
         $this->settings->enableMultipleFullCompanySupport();
 
         $this->actingAsForApi($viewer)
-            ->getJson(route('api.asset-function-managers.index'))
+            ->getJson(route('api.asset-category-managers.index'))
             ->assertOk()
             ->assertJsonPath('total', 2)
             ->assertJsonFragment(['manager' => 'Company A AFM'])
@@ -93,17 +93,17 @@ class IndexAssetFunctionManagersTest extends TestCase
         $viewer = User::factory()->create();
 
         $this->actingAsForApi($viewer)
-            ->getJson(route('api.asset-function-managers.index', ['search' => 'Rabat']))
+            ->getJson(route('api.asset-category-managers.index', ['search' => 'Rabat']))
             ->assertOk()
             ->assertJsonPath('total', 1);
 
         $this->actingAsForApi($viewer)
-            ->getJson(route('api.asset-function-managers.index', ['search' => 'Desktops']))
+            ->getJson(route('api.asset-category-managers.index', ['search' => 'Desktops']))
             ->assertOk()
             ->assertJsonPath('total', 1);
 
         $this->actingAsForApi($viewer)
-            ->getJson(route('api.asset-function-managers.index', ['search' => 'Tablets']))
+            ->getJson(route('api.asset-category-managers.index', ['search' => 'Tablets']))
             ->assertOk()
             ->assertJsonPath('total', 0);
     }
@@ -115,7 +115,7 @@ class IndexAssetFunctionManagersTest extends TestCase
         Category::factory()->create(['name' => 'Access Points', 'manager_id' => $manager->id]);
 
         $this->actingAsForApi(User::factory()->create())
-            ->getJson(route('api.asset-function-managers.index'))
+            ->getJson(route('api.asset-category-managers.index'))
             ->assertOk()
             ->assertJsonPath('rows.0.category', 'Access Points')
             ->assertJsonPath('rows.1.category', 'Zebra Printers');
@@ -127,7 +127,7 @@ class IndexAssetFunctionManagersTest extends TestCase
         Category::factory()->create(['name' => 'Scopes', 'manager_id' => $manager->id]);
 
         $this->actingAsForApi(User::factory()->create())
-            ->getJson(route('api.asset-function-managers.index', ['search' => 'Alice Smith']))
+            ->getJson(route('api.asset-category-managers.index', ['search' => 'Alice Smith']))
             ->assertOk()
             ->assertJsonPath('total', 1)
             ->assertJsonPath('rows.0.manager', 'Alice Smith');
@@ -148,14 +148,14 @@ class IndexAssetFunctionManagersTest extends TestCase
         $viewer = User::factory()->create();
 
         $this->actingAsForApi($viewer)
-            ->getJson(route('api.asset-function-managers.index', ['sort' => 'manager', 'order' => 'asc']))
+            ->getJson(route('api.asset-category-managers.index', ['sort' => 'manager', 'order' => 'asc']))
             ->assertOk()
             ->assertJsonPath('rows.0.manager', 'Adam Zidane')
             ->assertJsonPath('rows.1.manager', 'Mona')
             ->assertJsonPath('rows.2.manager', 'Zara Alami');
 
         $this->actingAsForApi($viewer)
-            ->getJson(route('api.asset-function-managers.index', ['sort' => 'manager', 'order' => 'desc']))
+            ->getJson(route('api.asset-category-managers.index', ['sort' => 'manager', 'order' => 'desc']))
             ->assertOk()
             ->assertJsonPath('rows.0.manager', 'Zara Alami')
             ->assertJsonPath('rows.2.manager', 'Adam Zidane');

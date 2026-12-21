@@ -85,11 +85,11 @@ class RegionalAssetCoordinatorsController extends Controller
     }
 
     /**
-     * Asset Function Managers: one row per non-deleted asset category with an
+     * Asset Category Managers: one row per non-deleted asset category with an
      * active manager. Deliberately reads categories.manager_id directly instead
      * of Category::scopeManagedBy(), which treats admins as managers.
      */
-    public function assetFunctionManagers(Request $request): array
+    public function assetCategoryManagers(Request $request): array
     {
         // Sort managers by the name the table shows: display name, else first
         // and last name, else username (see RegionalAssetCoordinatorsTransformer::name()).
@@ -150,6 +150,6 @@ class RegionalAssetCoordinatorsController extends Controller
         // joined users.display_name is not shadowed by SnipeModel's accessor.
         $rows = $categories->skip($offset)->take(app('api_limit_value'))->toBase()->get();
 
-        return (new RegionalAssetCoordinatorsTransformer)->transformAssetFunctionManagers($rows, $total);
+        return (new RegionalAssetCoordinatorsTransformer)->transformAssetCategoryManagers($rows, $total);
     }
 }

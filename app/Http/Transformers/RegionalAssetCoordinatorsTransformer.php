@@ -22,7 +22,7 @@ class RegionalAssetCoordinatorsTransformer
         return (new DatatablesTransformer)->transformDatatables($rows, $total);
     }
 
-    public function transformAssetFunctionManagers(Collection $categories, int $total): array
+    public function transformAssetCategoryManagers(Collection $categories, int $total): array
     {
         $rows = $categories->map(fn ($category) => [
             'id' => (int) $category->id,
