@@ -22,6 +22,9 @@ class IndexRegionalAssetCoordinatorsTest extends TestCase
             ->assertOk()
             ->assertSeeText(trans('general.regional_asset_coordinators'))
             ->assertSee('Recently released feature')
-            ->assertSee(route('api.regional-asset-coordinators.index'));
+            ->assertSee(route('api.regional-asset-coordinators.index'))
+            ->assertSeeText(trans('general.asset_category_managers'))
+            ->assertSee(route('api.asset-category-managers.index'))
+            ->assertSee('data-addr-prefix="afm_"', false);
     }
 }
