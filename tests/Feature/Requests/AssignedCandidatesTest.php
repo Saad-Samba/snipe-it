@@ -103,9 +103,11 @@ class AssignedCandidatesTest extends TestCase
 
         $requester = User::factory()->requestAssetModels()->create();
         $request->update(['user_id' => $requester->id]);
+        $this->candidate($request, ['expected_checkin' => '2026-11-14']);
         $this->actingAsForApi($requester)->getJson(route('api.requests.index', ['submission_batch_id' => $batch]))
-            ->assertOk()->assertJsonPath('rows.0.assigned_candidates_count', null)
+            ->assertOk()->assertJsonPath('rows.0.assigned_candidates_count', 3)
             ->assertJsonPath('rows.0.assigned_candidates_url', null);
+        $this->getJson($this->bucketUrl($request))->assertForbidden();
     }
 
     public function test_due_back_dates_do_not_overlap_and_missing_needed_by_includes_all_dates(): void
@@ -215,7 +217,10 @@ class AssignedCandidatesTest extends TestCase
             ->assertDontSee('id="assetsBulkEditToolbar"', false)
             ->assertDontSee('Mark no more reusable stock available');
         $this->get(route('hardware.index', ['request_id' => $request->id, 'request_bucket' => 'reusable_now']))
-            ->assertOk()->assertSee($url);
+            ->assertOk()->assertDontSee('aria-label="Request asset review"', false)
+            ->assertDontSee('>Due Back</a>', false)
+            ->assertSee('id="requestAssetActions"', false)
+            ->assertSee('Export Sourcing Breakdown');
         $columns = collect(json_decode(AssetPresenter::dataTableLayout(false, true), true))->keyBy('field');
         $this->assertFalse($columns->has('checkbox'));
         $this->assertFalse($columns->has('actions'));

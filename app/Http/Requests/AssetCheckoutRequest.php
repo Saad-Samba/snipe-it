@@ -2,6 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\CheckoutRequest;
+use App\Models\Setting;
+use Illuminate\Validation\Rule;
+
 class AssetCheckoutRequest extends Request
 {
     /**
@@ -22,12 +26,23 @@ class AssetCheckoutRequest extends Request
     public function rules()
     {
         $settings = \App\Models\Setting::getSettings();
+        $requestContext = $this->routeIs('hardware.bulkcheckout.store') && $this->filled('request_id')
+            ? CheckoutRequest::with('project')->find($this->input('request_id'))
+            : null;
+        $reservedStatusId = $requestContext?->project?->is_rfq ? Setting::rfqReservedStatusId() : null;
 
         $rules = [
             'assigned_user' => 'numeric|nullable|required_without_all:assigned_asset,assigned_location',
             'assigned_asset' => 'numeric|nullable|required_without_all:assigned_user,assigned_location',
             'assigned_location' => 'numeric|nullable|required_without_all:assigned_user,assigned_asset',
-            'status_id'             => 'exists:status_labels,id,deployable,1',
+            'status_id'             => Rule::exists('status_labels', 'id')->where(function ($query) use ($reservedStatusId) {
+                $query->where(function ($query) use ($reservedStatusId) {
+                    $query->where('deployable', 1);
+                    if ($reservedStatusId) {
+                        $query->orWhere('id', $reservedStatusId);
+                    }
+                });
+            }),
             'checkout_to_type'      => 'required|in:asset,location,user',
             'checkout_at' => [
                 'nullable',

@@ -11,6 +11,7 @@ use App\Models\Asset;
 use App\Models\AssetModel;
 use App\Models\Statuslabel;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AssetCheckinService;
 use App\View\Label;
 use Carbon\Carbon;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use App\Http\Requests\AssetCheckoutRequest;
 use App\Models\CheckoutRequest;
 use App\Models\CustomField;
@@ -770,7 +772,7 @@ class BulkAssetsController extends Controller
             ->all();
 
         if (empty($selectedAssetIds) && $requestContext) {
-            $selectedAssetIds = $requestContext->suggestedReusableAssetIds();
+            $selectedAssetIds = $requestContext->suggestedReusableAssetIds($request->user());
         }
 
         $alreadyAssigned = collect();
@@ -787,6 +789,13 @@ class BulkAssetsController extends Controller
 
         $do_not_change = ['' => trans('general.do_not_change')];
         $status_label_list = $do_not_change + Helper::deployableStatusLabelList();
+        $reservedStatusId = Setting::rfqReservedStatusId();
+        if ($requestContext?->project?->is_rfq && $reservedStatusId) {
+            $reservedStatus = Statuslabel::find($reservedStatusId);
+            if ($reservedStatus) {
+                $status_label_list[$reservedStatus->id] = $reservedStatus->name;
+            }
+        }
 
         return view('hardware/bulk-checkout', [
             'statusLabel_list' => $status_label_list,
@@ -796,7 +805,7 @@ class BulkAssetsController extends Controller
             'request_project_id' => $requestContext?->project_id ?? $request->input('project_id'),
             'request_assigned_user_id' => $requestContext?->user_id,
             'request_discipline_id' => $requestContext?->requested_discipline_id,
-            'request_status_id' => Setting::rfqReservedStatusId(),
+            'request_status_id' => $requestContext?->project?->is_rfq ? $reservedStatusId : null,
             'request_needed_by_date' => optional($requestContext?->needed_by_date)?->format('Y-m-d'),
         ]);
     }
@@ -824,7 +833,21 @@ class BulkAssetsController extends Controller
 
             $asset_ids = array_filter($request->get('selected_assets'));
 
+            if ($requestContext && count(array_unique($asset_ids)) > $requestContext->remainingAllocationQuantity()) {
+                return redirect()->route('hardware.bulkcheckout.show', $redirectParameters)
+                    ->withInput()->withErrors(['selected_assets' => 'The selected assets exceed the remaining requested quantity.']);
+            }
+
             $assets = Asset::findOrFail($asset_ids);
+
+            if ($requestContext && ! $admin->isSuperUser()
+                && $requestContext->coordinatorTargets()->where('user_id', $admin->id)->exists()) {
+                $scoped = $requestContext->scopeAssetsToCoordinator(Asset::query()->whereIn('assets.id', $asset_ids), $admin)->count();
+                if ($scoped !== count(array_unique($asset_ids))) {
+                    return redirect()->route('hardware.bulkcheckout.show', $redirectParameters)
+                        ->withInput()->withErrors(['selected_assets' => 'Select assets within your routed site and discipline.']);
+                }
+            }
 
             // Prevent checking out assets that are already checked out
             if ($assets->pluck('assigned_to')->unique()->filter()->isNotEmpty()) {
@@ -875,8 +898,24 @@ class BulkAssetsController extends Controller
                 ? $request->integer('discipline_id')
                 : $requestContext?->requested_discipline_id;
 
+            if ($requestContext?->project?->is_rfq
+                && $request->filled('status_id')
+                && (int) $request->input('status_id') === (int) Setting::rfqReservedStatusId()
+                && ((int) $projectId !== (int) $requestContext->project_id
+                    || ! ($target instanceof User)
+                    || (int) $target->id !== (int) $requestContext->user_id)) {
+                return redirect()->route('hardware.bulkcheckout.show', $redirectParameters)
+                    ->withInput()->withErrors(['status_id' => 'RFQ reservations must use the request’s project and requester.']);
+            }
+
             $errors = [];
             DB::transaction(function () use ($target, $admin, $checkout_at, $expected_checkin, &$errors, $assets, $request, $requestContext, $projectId, $disciplineId) { //NOTE: $errors is passsed by reference!
+                if ($requestContext) {
+                    $lockedRequest = CheckoutRequest::withoutGlobalScopes()->lockForUpdate()->findOrFail($requestContext->id);
+                    if ($assets->count() > $lockedRequest->remainingAllocationQuantity()) {
+                        throw ValidationException::withMessages(['selected_assets' => 'The selected assets exceed the remaining requested quantity.']);
+                    }
+                }
                 foreach ($assets as $asset) {
                     $this->authorize('checkout', $asset);
 
