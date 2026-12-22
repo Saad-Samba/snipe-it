@@ -268,6 +268,7 @@ return [
     'quickscan_checkin_status'  	=> 'Return Status',
     'regional_asset_coordinators' => 'Asset Regional Coordinators',
     'asset_category_managers' => 'Asset Category Managers (AFMs)',
+    'afm_rac_assignees' => 'AFMs and RACs Assignees',
     'ready_to_deploy'		=> 'Ready to Deploy',
     'recent_activity'		=> 'Recent Activity',
     'remaining'             => 'Remaining',

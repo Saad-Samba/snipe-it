@@ -386,7 +386,7 @@ dir="{{ Helper::determineLanguageDirection() }}">
                                         <li {!! (request()->is('account/regional-coordinators') ? ' class="active"' : '') !!}>
                                             <a href="{{ route('account.regional-asset-coordinators.index') }}">
                                                 <x-icon type="users" class="fa-fw" />
-                                                {{ trans('general.regional_asset_coordinators') }}
+                                                {{ trans('general.afm_rac_assignees') }}
                                                 <x-new-feature-label />
                                             </a>
                                         </li>
