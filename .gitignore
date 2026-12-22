@@ -3,7 +3,18 @@
 .env
 .env.worktree
 .env.testing
-/_bmad/config.user.toml
+# Local agent tooling: never commit or deploy
+/_bmad/
+/_bmad-output/
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
+/.gemini/
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/.mcp.json
 phpstan.neon
 .idea
 /bin/
